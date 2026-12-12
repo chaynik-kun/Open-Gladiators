@@ -11,7 +11,7 @@
     },
     "tstl": {
         "luaTarget": "5.1",
-        "sourceMapTraceback": true
+        "sourceMapTraceback": false
     },
     "include": ["**/*.ts", "../common/**/*.ts"]
 }
