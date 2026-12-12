@@ -1,0 +1,27 @@
+<root>
+    <scripts><include src="file://{resources}/scripts/custom_game/hud.js" /></scripts>
+    <styles><include src="file://{resources}/styles/custom_game/hud.css" /></styles>
+    <Panel class="OgHud" hittest="false">
+        <Panel class="OgConsole" hittest="false">
+            <Panel class="OgHeader" hittest="false">
+                <Label class="OgTitle" text="Open Gladiators" />
+                <Label id="OgPhase" />
+                <Label id="OgClock" />
+                <Label id="OgGold" />
+                <Label id="OgIdentity" />
+            </Panel>
+            <Label id="OgStatus" />
+            <Panel class="OgShop" hittest="false">
+                <Panel id="OgOffers" class="OgFlow" hittest="false" />
+                <Panel id="OgActions" class="OgFlow" hittest="false" />
+                <Panel id="OgBuild" class="OgFlow" hittest="false" />
+            </Panel>
+        </Panel>
+        <Panel class="OgScore" hittest="false">
+            <Label class="OgHeading" text="#og_players" />
+            <Panel id="OgPlayers" class="OgColumn" hittest="false" />
+            <Button class="OgButton" onactivate="OgToggleHistory()"><Label text="#og_toggle_history" /></Button>
+            <Panel id="OgHistory" class="OgColumn" hittest="false" />
+        </Panel>
+    </Panel>
+</root>

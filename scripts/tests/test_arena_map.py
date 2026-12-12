@@ -1,0 +1,118 @@
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+import unittest
+
+
+ADDON = Path(__file__).resolve().parents[2] / 'addon'
+SPEC = json.loads((ADDON / 'mapspec/arena.json').read_text())
+SOURCE = ADDON / 'content/maps' / f'{SPEC["map"]}.vmap'
+GENERATOR = ADDON / 'mapspec/generate_arena.py'
+
+
+def entities(source):
+    for match in re.finditer(r'^\t\t\t"CMapEntity"\s*\{(.*?)^\t\t\t\}', source, re.M | re.S):
+        block = match[1]
+        yield (re.search(r'"origin" "vector3" "([^"]+)"', block)[1],
+               dict(re.findall(r'^\t{5}"([^"]+)" "string" "([^"]*)"', block, re.M)))
+
+
+class ArenaMapTests(unittest.TestCase):
+    def test_checked_in_source_is_reproducible_and_matches_vscript_markers(self):
+        self.assertTrue(SOURCE.is_file(), f'Missing editable map source: {SOURCE}')
+        generated = subprocess.check_output([sys.executable, GENERATOR])
+        self.assertEqual(SOURCE.read_bytes(), generated, 'Regenerate the VMAP from arena.json')
+        source = generated.decode()
+        self.assertTrue(source.startswith('<!-- dmx encoding keyvalues2 1 format vmap 29 -->'))
+        self.assertIn('"classname" "string" "worldspawn"', source)
+        markers = [SPEC['lobby']] + [arena[side] for arena in SPEC['arenas'] for side in ('a', 'b')]
+        expected = sorted((m['targetname'], tuple(m['origin'])) for m in markers)
+        actual = sorted((p['targetname'], tuple(map(int, origin.split())))
+                        for origin, p in entities(source) if p['classname'] == 'info_target')
+        self.assertEqual(actual, expected)
+
+    def test_all_supported_teams_have_one_spawn_on_the_lobby_platform(self):
+        spawns = [(int(props['teamnumber']), tuple(map(int, origin.split())))
+                  for origin, props in entities(SOURCE.read_text())
+                  if props['classname'] == 'info_player_start_dota']
+        self.assertEqual(sorted(team for team, _ in spawns), list(range(2, 4)) + list(range(6, 12)))
+        self.assertEqual(len({pos for _, pos in spawns}), len(spawns))
+        for _, (x, y, z) in spawns:
+            self.assertTrue(-896 < x < 896 and 3644 < y < 4956 and z == 128)
+            self.assertNotEqual((x, y, z), tuple(SPEC['lobby']['origin']))
+
+    def test_map_provides_dota_global_light(self):
+        lights = [props for _, props in entities(SOURCE.read_text())
+                  if props['classname'] == 'env_global_light']
+        self.assertEqual(len(lights), 1)
+        self.assertGreater(float(lights[0]['lightscale']), 0)
+
+    def test_only_platform_top_faces_use_the_walkable_material(self):
+        source = SOURCE.read_text()
+        meshes = re.findall(r'^\t\t\t"CMapMesh"\s*\{(.*?)^\t\t\t\}', source, re.M | re.S)
+        floor_count = 0
+        for mesh in meshes:
+            materials = re.findall(r'"([^"]*\.vmat)"', mesh)
+            self.assertEqual(materials[0], 'materials/dev/dev_measuregeneric01b.vmat')
+            mat_ids = re.search(r'"semanticName" "string" "materialindex".*?"data" "int_array" \[([^\]]*)\]',
+                                mesh, re.S)[1]
+            applied = [materials[int(i)] for i in re.findall(r'"(\d+)"', mat_ids)]
+            if 'materials/dev/reflectivity_50.vmat' in applied:
+                floor_count += 1
+                self.assertEqual(applied.count('materials/dev/reflectivity_50.vmat'), 1)
+                normals = re.search(r'"semanticName" "string" "normal".*?"data" "vector3_array" \[([^\]]*)\]',
+                                    mesh, re.S)[1]
+                normals = re.findall(r'"([^"]+)"', normals)
+                faces = re.search(r'"edgeFaceIndices" "int_array" \[([^\]]*)\]', mesh)[1]
+                for face, normal in zip(re.findall(r'"(\d+)"', faces), normals, strict=True):
+                    walkable = applied[int(face)] == 'materials/dev/reflectivity_50.vmat'
+                    self.assertEqual(walkable, normal == '0 0 1')
+        self.assertEqual(floor_count, 9)
+
+    def test_platforms_are_enclosed_closed_meshes_with_disjoint_footprints(self):
+        source = SOURCE.read_text()
+        meshes = re.findall(r'^\t\t\t"CMapMesh"\s*\{(.*?)^\t\t\t\}', source, re.M | re.S)
+        self.assertEqual(len(meshes), 45, 'Eight arenas and one lobby, five meshes each')
+        bounds = set()
+        for mesh in meshes:
+            def array(key, kind):
+                values = re.search(fr'"{key}" "{kind}" \[([^\]]*)\]', mesh)[1]
+                return re.findall(r'"([^"]*)"', values)
+
+            positions = [tuple(map(int, v.split())) for v in array('data', 'vector3_array')]
+            self.assertEqual(len(set(positions)), 8)
+            bound = tuple(tuple(fn(axis) for axis in zip(*positions)) for fn in (min, max))
+            bounds.add(bound)
+            dest, twin, next_edge, face, starts = (
+                list(map(int, array(key, 'int_array'))) for key in (
+                    'edgeVertexIndices', 'edgeOppositeIndices', 'edgeNextIndices',
+                    'edgeFaceIndices', 'faceEdgeIndices'))
+            self.assertEqual(len(starts), 6)
+            self.assertEqual(len(dest), 24)
+            visited = set()
+            for i, start in enumerate(starts):
+                edge = start
+                for _ in range(4):
+                    self.assertNotIn(edge, visited)
+                    visited.add(edge)
+                    self.assertEqual(face[edge], i)
+                    self.assertEqual(twin[twin[edge]], edge)
+                    self.assertNotEqual(face[twin[edge]], i)
+                    self.assertEqual(dest[edge], dest[twin[next_edge[edge]]])
+                    edge = next_edge[edge]
+                self.assertEqual(edge, start)
+
+        regions = [a['bounds'] for a in SPEC['arenas']] + [[-960, 3580, 960, 5020]]
+        expected = set()
+        for x, y, X, Y in regions:
+            expected.update((((x, y, 64), (X, Y, 96)),
+                             ((x-64, y-64, 64), (x, Y+64, 352)),
+                             ((X, y-64, 64), (X+64, Y+64, 352)),
+                             ((x, y-64, 64), (X, y, 352)),
+                             ((x, Y, 64), (X, Y+64, 352))))
+        self.assertEqual(bounds, expected)
+        for i, (x, y, X, Y) in enumerate(regions):
+            for ox, oy, oX, oY in regions[i+1:]:
+                self.assertTrue(X+128 < ox or oX+128 < x or Y+128 < oy or oY+128 < y)

@@ -1,0 +1,281 @@
+import { Card, cards, heroes, hero } from './catalog';
+import { Duel, Seat } from './match';
+import { opponentForRound, PveOpponent, pveOpponents } from './pve';
+import { decideDuel } from './wire';
+
+const models: Record<string,string> = {
+    sven:'sven/sven', axe:'axe/axe', tiny:'tiny_01/tiny_01', lina:'lina/lina',
+    ember_spirit:'ember_spirit/ember_spirit', dragon_knight:'dragon_knight/dragon_knight',
+    drow_ranger:'drow/drow_base', windrunner:'windrunner/windrunner', razor:'razor/razor',
+    tidehunter:'tidehunter/tidehunter', slardar:'slardar/slardar', morphling:'morphling/morphling',
+};
+function model(id: string): string { return `models/heroes/${models[id]}.vmdl`; }
+function distance2D(a: Vector, b: Vector): number {
+    const dx = a.x-b.x;
+    const dy = a.y-b.y;
+    return Math.sqrt(dx*dx+dy*dy);
+}
+
+interface Actor {
+    readonly unit: CDOTA_BaseNPC;
+    readonly seat?: Seat;
+    readonly pve?: PveOpponent;
+    readonly strength: number;
+    readonly spawn: Vector;
+    readonly cooldowns: Record<string,number>;
+    nextOrder: number;
+    guardUntil: number;
+    guard: number;
+    shell?: {baseArmor: number; active: boolean};
+    slamAt?: number;
+    summon?: {unit: CDOTA_BaseNPC; until: number; nextOrder: number};
+}
+interface Encounter { readonly duel: Duel; readonly a: Actor; readonly b: Actor }
+
+export class Combat {
+    private encounters: Encounter[] = [];
+    public static precache(context: CScriptPrecacheContext): void {
+        heroes.forEach(h => PrecacheResource('model',model(h.id),context));
+        pveOpponents.forEach(p=>PrecacheResource('model',p.model,context));
+        PrecacheResource('particle','particles/base_attacks/ranged_tower_bad.vpcf',context);
+    }
+
+    public static validateMap(): boolean {
+        if (!Entities.FindByName(undefined,'og_lobby')) return false;
+        for (let i=1;i<=8;i++) {
+            if (!Entities.FindByName(undefined,`og_arena_${i}_a`) || !Entities.FindByName(undefined,`og_arena_${i}_b`)) return false;
+        }
+        return true;
+    }
+
+    private spawn(at: Vector, team: DotaTeam, round: number, seat?: Seat): Actor | undefined {
+        const info = seat ? hero(seat.hero) : undefined;
+        const pve = seat ? undefined : opponentForRound(round);
+        const stats = info ?? pve;
+        if (!stats) return;
+        const ranged = pve?.ranged ?? (info !== undefined && info.range > 200);
+        const unit = CreateUnitByName(ranged ? 'og_ranged' : 'og_melee',at,true,undefined,undefined,team);
+        if (!unit) return;
+        const school = seat?.altar;
+        const aligned = school ? cards.filter(c=>c.school === school && (seat?.build[c.id] ?? 0) > 0).length : 0;
+        const strength = aligned >= 3 ? 1.24 : aligned >= 2 ? 1.12 : 1;
+        let hp = stats.hp + (pve ? round*62 : 0);
+        let attack = stats.attack + (pve ? round*4 : 0);
+        let speed = stats.speed + (pve ? Math.min(round,15)*2 : 0);
+        for (const c of cards) {
+            const level = seat?.build[c.id] ?? 0;
+            if (c.effect === 'vigor') hp += c.value * level;
+            if (c.effect === 'fury') attack += c.value * level;
+            if (c.effect === 'pace') speed += c.value * level;
+        }
+        const appearance = info ? model(info.id) : pve!.model;
+        unit.SetModel(appearance);
+        unit.SetOriginalModel(appearance);
+        unit.SetBaseMaxHealth(hp);
+        unit.SetMaxHealth(hp);
+        unit.SetHealth(hp);
+        unit.SetBaseDamageMin(attack);
+        unit.SetBaseDamageMax(attack);
+        unit.SetBaseMoveSpeed(speed);
+        unit.SetMana(unit.GetMaxMana());
+        return {unit,seat,pve,strength,spawn:at,cooldowns:{},nextOrder:0,guardUntil:0,guard:0};
+    }
+
+    public begin(duels: Duel[], seat: (id: number) => Seat | undefined, round: number): boolean {
+        this.clear();
+        for (let n=0;n<duels.length;n++) {
+            const duel = duels[n];
+            const challenger = seat(duel.a);
+            const opponent = duel.b === undefined ? undefined : seat(duel.b);
+            const left = Entities.FindByName(undefined,`og_arena_${n+1}_a`);
+            const right = Entities.FindByName(undefined,`og_arena_${n+1}_b`);
+            if (!left || !right || !challenger || (duel.b !== undefined && !opponent)) { this.clear(); return false; }
+            const a = this.spawn(left.GetAbsOrigin(),DotaTeam.GOODGUYS,round,challenger);
+            const b = this.spawn(right.GetAbsOrigin(),DotaTeam.BADGUYS,round,opponent);
+            if (!a || !b) {
+                if (a) UTIL_Remove(a.unit);
+                if (b) UTIL_Remove(b.unit);
+                this.clear(); return false;
+            }
+            this.encounters.push({duel,a,b});
+        }
+        return true;
+    }
+
+    public camera(id: number): CDOTA_BaseNPC | undefined {
+        const e = this.encounters.find(f=>f.duel.a === id || f.duel.b === id);
+        if (e) return e.duel.a === id ? e.a.unit : e.b.unit;
+        return this.encounters.find(f=>!f.duel.done)?.a.unit;
+    }
+
+    private removeSummon(actor: Actor): void {
+        if (actor.summon && !actor.summon.unit.IsNull()) UTIL_Remove(actor.summon.unit);
+        actor.summon = undefined;
+    }
+
+    private summon(actor: Actor, health: number, now: number): boolean {
+        const source = actor.unit;
+        const at = source.GetAbsOrigin();
+        const summon = CreateUnitByName('og_melee',Vector(at.x+72,at.y+72,at.z),true,undefined,undefined,source.GetTeamNumber());
+        if (!summon) return false;
+        const hp = Math.floor(health);
+        summon.SetBaseMaxHealth(hp);
+        summon.SetMaxHealth(hp);
+        summon.SetHealth(hp);
+        summon.SetBaseDamageMin(28);
+        summon.SetBaseDamageMax(32);
+        actor.summon = {unit:summon,until:now+8,nextOrder:0};
+        return true;
+    }
+
+    private orderSummon(source: Actor, target: Actor, now: number): void {
+        const pet = source.summon;
+        if (!pet) return;
+        if (pet.unit.IsNull() || !pet.unit.IsAlive() || now >= pet.until || !source.unit.IsAlive()) {
+            this.removeSummon(source);
+        } else if (target.unit.IsAlive() && now >= pet.nextOrder) {
+            if (distance2D(pet.unit.GetAbsOrigin(),source.spawn) > 1350) FindClearSpaceForUnit(pet.unit,source.spawn,true);
+            pet.unit.MoveToTargetToAttack(target.unit);
+            pet.nextOrder = now+1.25;
+        }
+    }
+
+    private updateGuardian(actor: Actor, now: number, stunned: boolean): void {
+        const unit = actor.unit;
+        if (actor.shell) {
+            if (actor.shell.active && now >= actor.guardUntil) {
+                unit.SetPhysicalArmorBaseValue(actor.shell.baseArmor);
+                actor.shell.active = false;
+            }
+        } else if (!stunned && unit.GetHealthPercent() <= 60) {
+            const baseArmor = unit.GetPhysicalArmorBaseValue();
+            actor.shell = {baseArmor,active:true};
+            actor.guard = 110;
+            actor.guardUntil = now+3;
+            unit.SetPhysicalArmorBaseValue(baseArmor+14);
+        }
+    }
+
+    private cancelSlam(actor: Actor): void {
+        if (actor.slamAt === undefined) return;
+        actor.slamAt = undefined;
+        if (!actor.unit.IsNull()) actor.unit.RemoveGesture(GameActivity.DOTA_CAST_ABILITY_1);
+    }
+
+    private turnBoss(source: Actor, target: Actor, now: number, distance: number): boolean {
+        const unit = source.unit;
+        if (source.slamAt !== undefined) {
+            if (now >= source.slamAt) {
+                this.cancelSlam(source);
+                if (distance <= 290) {
+                    this.magicHit(source,target,unit.GetBaseDamageMin()+55,now);
+                    if (target.unit.IsAlive()) target.unit.AddNewModifier(unit,undefined,'modifier_stunned',{duration:0.6});
+                }
+            }
+            return true;
+        }
+        if (distance > 240 || (source.cooldowns.slam ?? 0) > now) return false;
+        source.slamAt = now+1;
+        source.cooldowns.slam = now+8;
+        unit.Stop();
+        unit.StartGesture(GameActivity.DOTA_CAST_ABILITY_1);
+        return true;
+    }
+
+    private turn(source: Actor, target: Actor, now: number): void {
+        const a = source.unit;
+        const b = target.unit;
+        if (!a.IsAlive() || !b.IsAlive()) return;
+        const stunned = a.IsStunned();
+        if (source.pve?.style === 'guardian') this.updateGuardian(source,now,stunned);
+        if (stunned) {
+            this.cancelSlam(source);
+            return;
+        }
+        if (distance2D(a.GetAbsOrigin(),source.spawn) > 1350) FindClearSpaceForUnit(a,source.spawn,true);
+        const from = a.GetAbsOrigin();
+        const to = b.GetAbsOrigin();
+        const distance = distance2D(from,to);
+        if (source.pve?.style === 'boss' && this.turnBoss(source,target,now,distance)) return;
+        if (now >= source.nextOrder) {
+            let retreat: Vector | undefined;
+            if (source.pve?.style === 'skirmisher' && distance > 0 && distance < 240) {
+                const stride = 240/distance;
+                const candidate = Vector(from.x+(from.x-to.x)*stride,from.y+(from.y-to.y)*stride,from.z);
+                if (distance2D(candidate,source.spawn) <= 420) retreat = candidate;
+            }
+            if (retreat) a.MoveToPosition(retreat);
+            else a.MoveToTargetToAttack(b);
+            source.nextOrder = now + 1.25;
+        }
+        if (source.seat) cards.some(c=>this.tryCast(source,target,c,now,distance));
+    }
+
+    private magicHit(source: Actor, target: Actor, power: number, now: number): number {
+        const absorption = target.guardUntil > now ? Math.min(power,target.guard) : 0;
+        target.guard -= absorption;
+        return ApplyDamage({victim:target.unit,attacker:source.unit,damage:power-absorption,damage_type:DamageTypes.MAGICAL});
+    }
+
+    private tryCast(source: Actor, target: Actor, c: Card, now: number, distance: number): boolean {
+        const a = source.unit;
+        const b = target.unit;
+        const level = source.seat?.build[c.id] ?? 0;
+        if (level <= 0 || c.cooldown <= 0 || (source.cooldowns[c.id] ?? 0) > now || c.mana > a.GetMana()) return false;
+        if (c.range > 0 && distance > c.range) return false;
+        if (c.effect === 'mend' && a.GetHealthPercent() > 73) return false;
+        if (c.effect === 'guard' && (source.guardUntil > now || distance > 330)) return false;
+        const power = c.value * (1+(level-1)*0.45) * (source.seat?.altar === c.school ? source.strength : 1);
+        if (c.effect === 'summon' && (source.summon || !this.summon(source,power,now))) return false;
+        a.SetMana(a.GetMana()-c.mana);
+        source.cooldowns[c.id] = now+c.cooldown;
+        if (c.effect === 'summon') return true;
+        if (c.effect === 'mend') a.Heal(power,undefined);
+        else if (c.effect === 'guard') {
+            source.guard = power;
+            source.guardUntil = now+3;
+        } else {
+            if (c.effect === 'interrupt') b.AddNewModifier(a,undefined,'modifier_stunned',{duration:0.65+0.15*level});
+            const damage = this.magicHit(source,target,power,now);
+            const pet = target.summon?.unit;
+            if (c.effect === 'burst' && pet && !pet.IsNull() && pet.IsAlive() && distance2D(b.GetAbsOrigin(),pet.GetAbsOrigin()) <= 260) {
+                ApplyDamage({victim:pet,attacker:a,damage:power*0.65,damage_type:DamageTypes.MAGICAL});
+            }
+            if (c.effect === 'drain') a.Heal(damage*0.55,undefined);
+        }
+        return true;
+    }
+
+    public step(now: number, expired: boolean, resolve: (id: number, victor?: number) => void): void {
+        this.encounters.forEach(e=>{
+            if (e.duel.done) return;
+            if (!expired) {
+                this.orderSummon(e.a,e.b,now);
+                this.orderSummon(e.b,e.a,now);
+                const aFirst = Math.floor(now*4) % 2 === e.duel.id % 2;
+                if (aFirst) { this.turn(e.a,e.b,now); this.turn(e.b,e.a,now); }
+                else { this.turn(e.b,e.a,now); this.turn(e.a,e.b,now); }
+            }
+            const a = e.a.unit.IsAlive() ? e.a.unit.GetHealthPercent() : 0;
+            const b = e.b.unit.IsAlive() ? e.b.unit.GetHealthPercent() : 0;
+            const outcome = decideDuel(a,b,expired);
+            if (outcome !== 'ongoing') {
+                this.cancelSlam(e.b);
+                this.removeSummon(e.a);
+                this.removeSummon(e.b);
+                resolve(e.duel.id,outcome === 'a' ? e.duel.a : outcome === 'b' ? e.duel.b ?? -1 : undefined);
+            }
+        });
+    }
+
+    public clear(): void {
+        for (const e of this.encounters) {
+            this.cancelSlam(e.b);
+            this.removeSummon(e.a);
+            this.removeSummon(e.b);
+            if (!e.a.unit.IsNull()) UTIL_Remove(e.a.unit);
+            if (!e.b.unit.IsNull()) UTIL_Remove(e.b.unit);
+        }
+        this.encounters = [];
+    }
+}

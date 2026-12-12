@@ -1,0 +1,12 @@
+<!-- kv3 encoding:text:version{e21c7f3c-8a33-41c5-9977-a76d3a32aa0d} format:generic:version{7412167c-06e9-4698-aff2-e63eb59037e7} -->
+{
+    IsPlayable = true
+    IsTemplate = false
+    HideInTools = false
+    DefaultMap = "open_gladiators_arena"
+    maps = ["open_gladiators_arena"]
+    map_options = [ { map = "open_gladiators_arena" MinPlayers = 1 MaxPlayers = 8 } ]
+    TeamCount = 8
+    EnablePickRules = false
+    CheckAFKPlayers = false
+}

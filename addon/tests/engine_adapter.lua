@@ -1,0 +1,199 @@
+package.path = './game/scripts/vscripts/?.lua;' .. package.path
+local now, think, winner, spawned, removed, peak, markers = 0, nil, nil, 0, 0, 0, true
+local listeners, tables, private = {}, {}, {}
+local noop = function() end
+DOTA_TEAM_GOODGUYS, DOTA_TEAM_BADGUYS = 2, 3
+for i=1,6 do _G['DOTA_TEAM_CUSTOM_'..i] = i+5 end
+DOTA_GAMERULES_STATE_GAME_IN_PROGRESS = 10
+DOTA_CONNECTION_STATE_CONNECTED = 2
+DAMAGE_TYPE_MAGICAL = 2
+ACT_DOTA_CAST_ABILITY_1 = 1510
+local engine = setmetatable({SetContextThink=function(_,_,cb) think=cb end}, {__index=function() return noop end})
+GameRules = setmetatable({GetGameModeEntity=function() return engine end, GetGameTime=function() return now end, State_Get=function() return 10 end, SetGameWinner=function(_,team) winner=team end}, {__index=function() return noop end})
+local function controller(id, entity)
+    return {GetPlayerID=function() return id end,entindex=function() return entity end}
+end
+local players = {[7]=controller(7,171),[13]=controller(13,172)}
+local connected = {[7]=true,[13]=true}
+PlayerResource = {IsValidPlayerID=function(_,id) return players[id] ~= nil end,GetTeam=function(_,id) return id==7 and 8 or 2 end,GetPlayer=function(_,id) return players[id] end,GetConnectionState=function(_,id) return connected[id] and 2 or 3 end,SetCameraTarget=noop}
+CustomGameEventManager = {RegisterListener=function(_,name,event) listeners[name]=event end,Send_ServerToPlayer=function(_,who,_,data) private[who:GetPlayerID()]=data end}
+CustomNetTables = {SetTableValue=function(_,_,key,data) tables[key]=data end}
+Entities = {FindByName=function(_,_,name)
+    if not markers then return nil end
+    local arena, side = name:match('og_arena_(%d+)_([ab])')
+    return {GetAbsOrigin=function() return {x=(tonumber(arena) or 0)*3000+(side=='b' and 480 or 0),y=0,z=0} end}
+end}
+Time=function() return now end
+RandomInt=function() return 441 end
+Vector=function(x,y,z) return {x=x,y=y,z=z} end
+ListenToGameEvent=noop
+FindClearSpaceForUnit=noop
+UTIL_Remove=function(target) assert(not target.removed);target.removed=true;removed=removed+1 end
+local precached = {}
+PrecacheResource=function(kind,path) if kind=='model' then precached[path]=true end end
+local spells, lastDamage = 0, nil
+local units = {}
+ApplyDamage=function(data) local t=data.victim;lastDamage=data;spells=spells+1;t.hp=math.max(0,t.hp-data.damage);return data.damage end
+CreateUnitByName=function(name,at,_,_,_,team)
+    spawned=spawned+1; peak=math.max(peak,spawned-removed)
+    local unit={name=name,pos=at,hp=100,max=100,mana=100,armor=2,attack=50,attacks=0,retreat=false,stunned=false,removed=false,stops=0,gesture=false,modifier=false}
+    units[spawned]=unit
+    unit.SetModel=function(u,m) u.model=m end
+    unit.SetOriginalModel=function(u,m) u.originalModel=m end
+    unit.GetAbsOrigin=function(u) return u.pos end
+    unit.GetTeamNumber=function() return team end
+    unit.GetHealthPercent=function(u) return u.hp*100/u.max end
+    unit.GetMana=function(u) return u.mana end
+    unit.GetMaxMana=function() return 100 end
+    unit.IsAlive=function(u) return u.hp>0 end
+    unit.IsNull=function(u) return u.removed end
+    unit.IsStunned=function(u) return u.stunned end
+    unit.GetPhysicalArmorBaseValue=function(u) return u.armor end
+    unit.SetPhysicalArmorBaseValue=function(u,armor) u.armor=armor end
+    unit.SetMana=function(u,m) u.mana=m end
+    unit.GetBaseDamageMin=function(u) return u.attack end
+    unit.SetBaseDamageMin=function(u,a) u.attack=a end
+    unit.SetMaxHealth=function(u,h) u.max=h end
+    unit.SetHealth=function(u,h) u.hp=h end
+    unit.Heal=function(u,h) u.hp=math.min(u.max,u.hp+h) end
+    unit.MoveToTargetToAttack=function(u,t) u.attacks=u.attacks+1;t.hp=math.max(0,t.hp-u.attack) end
+    unit.MoveToPosition=function(u,pos) u.retreat=pos end
+    unit.Stop=function(u) u.stops=u.stops+1 end
+    unit.StartGesture=function(u,activity) u.gesture=activity end
+    unit.RemoveGesture=function(u,activity) assert(u.gesture==activity);u.gesture=false end
+    unit.AddNewModifier=function(u,_,_,name) u.modifier=name end
+    return setmetatable(unit,{__index=function() return noop end})
+end
+local Mode=require('GameMode').GameMode
+Mode.Precache({})
+Mode.Activate()
+assert(think() and tables.state.phase=='selection')
+now=1;think()
+listeners.og_command(999,{PlayerID=7,kind='pick',key='axe',seq=1})
+assert(private[7].hero=='')
+listeners.og_command(171,{PlayerID=13,kind='pick',key='sven',seq=1})
+assert(private[7].hero=='sven' and private[13].hero=='')
+now=26;think()
+assert(tables.state.phase=='prepare' and private[7].gold==10)
+local rev=private[7].rev
+now=27;listeners.og_command(171,{PlayerID=13,kind='buy',seq=2,slot=1,rev=rev,price=0})
+assert(private[7].gold<10 and private[13].gold==10)
+local paid=private[7].gold
+now=28;listeners.og_command(171,{kind='buy',seq=2,slot=1,rev=rev})
+assert(private[7].gold==paid and private[7].accepted==0)
+connected[7]=false;now=29;think();assert(tables.state.players[5].connected==0)
+connected[7]=true;now=32;think();assert(tables.state.players[5].connected==1 and private[7].gold==paid)
+for i=1,10000 do now=now+0.25; if not think() then break end end
+assert(winner and tables.state.phase=='finished' and spawned>16 and spawned==removed and peak<=32, string.format('winner=%s phase=%s round=%d spawned=%d removed=%d peak=%d',tostring(winner),tables.state.phase,tables.state.round,spawned,removed,peak))
+local Combat=require('og.combat').Combat
+local probe=require('lualib_bundle').__TS__New(Combat)
+local before=spawned
+local spellCount=spells
+local empty={[0]={hero='sven',build={}},[1]={hero='lina',build={}}}
+assert(probe:begin({{id=1,a=0,b=1,done=false}},function(_,id) return empty[id] end,1))
+probe:step(0.25,false,noop)
+assert(spawned-before==2 and spells==spellCount, 'participants without owned cards must not cast or summon')
+probe:clear()
+before=spawned
+spellCount=spells
+local seats={[0]={hero='sven',build={sentinel=1}},[1]={hero='lina',build={flare=1}}}
+assert(probe:begin({{id=1,a=0,b=1,done=false}},function(_,id) return seats[id] end,1))
+probe:step(0.25,false,noop)
+assert(spawned-before==3,'expected two main units and one summon')
+assert(spells-spellCount==2,'expected AoE to hit the gladiator and the nearby summoned unit')
+probe:clear()
+
+local function neutral(round, id)
+    local first = spawned+1
+    assert(probe:begin({{id=id or 1,a=0,done=false}},function(_,seat) return empty[seat] end,round))
+    return units[first+1], units[first]
+end
+local opener, scout, guardian, boss, veteran = neutral(1), neutral(5), neutral(10), neutral(15), neutral(20)
+assert(opener.name=='og_melee' and scout.name=='og_ranged','round 5 should field a ranged opponent instead of the round 1 brawler')
+assert(opener.model~=scout.model and scout.model~=guardian.model and guardian.model~=boss.model and opener.model~=boss.model,'PvE milestones should have distinct looks')
+for _,unit in ipairs({opener,scout,guardian,boss}) do
+    assert(unit.model==unit.originalModel and precached[unit.model],'neutral model must be precached and set as the original model')
+end
+assert(veteran.model==boss.model and veteran.max>boss.max and veteran.attack>boss.attack,'later boss rounds should scale health and damage')
+assert(neutral(6).model==scout.model and neutral(6,64).model==scout.model,'off-round neutrals should be deterministic regardless of duel ID')
+assert(neutral(7).model==guardian.model,'off-round encounters should rotate')
+
+local scout, challenger = neutral(5)
+challenger.pos = Vector(scout.pos.x-150,scout.pos.y,scout.pos.z)
+probe:step(1,false,noop)
+assert(scout.retreat and scout.retreat.x>scout.pos.x and scout.attacks==0,'skirmisher should retreat when the challenger closes in')
+scout.pos = scout.retreat
+probe:step(1.25,false,noop)
+assert(scout.attacks==0,'skirmisher should not overwrite its retreat on the next tick')
+probe:step(2.25,false,noop)
+assert(scout.attacks==1,'skirmisher should attack when the challenger is out of melee range')
+challenger.pos = Vector(scout.pos.x-150,scout.pos.y,scout.pos.z)
+probe:step(3.5,false,noop)
+assert(scout.attacks==2,'skirmisher should fight rather than retreat beyond its allowed radius')
+
+local guardian = neutral(10)
+probe:step(0,false,noop)
+assert(guardian.armor==2,'guardian should not shell at full health')
+guardian.hp = guardian.max*0.55
+probe:step(1,false,noop)
+assert(guardian.armor>2,'guardian should harden when wounded')
+empty[0].build.flare = 1
+spellCount=spells
+probe:step(1.25,false,noop)
+assert(spells==spellCount+1 and lastDamage.victim==guardian and lastDamage.damage==25,'guardian shell should also absorb 110 of the incoming spell damage')
+empty[0].build.flare = nil
+guardian.stunned = true
+probe:step(4,false,noop)
+assert(guardian.armor==2,'guardian shell should expire even while stunned')
+guardian.stunned = false
+probe:step(4.25,false,noop)
+assert(guardian.armor==2,'guardian shell should only trigger once per duel')
+
+local function closeBoss()
+    local boss, challenger = neutral(15)
+    challenger.pos = Vector(boss.pos.x-200,boss.pos.y,boss.pos.z)
+    return boss, challenger
+end
+local boss, challenger = closeBoss()
+spellCount=spells
+probe:step(1,false,noop)
+assert(boss.stops==1 and boss.gesture==ACT_DOTA_CAST_ABILITY_1 and boss.attacks==0,'boss should stop and wind up before its slam')
+probe:step(1.75,false,noop)
+assert(spells==spellCount and boss.attacks==0,'boss should not damage the challenger during the wind-up')
+probe:step(2,false,noop)
+assert(spells==spellCount+1 and lastDamage.victim==challenger and lastDamage.damage>0 and challenger.modifier=='modifier_stunned','slam should damage and stun a challenger who stays close')
+probe:step(2.25,false,noop)
+assert(not boss.gesture and boss.attacks==1 and spells==spellCount+1,'boss should resume attacks after slamming and wait for its cooldown')
+
+boss, challenger = closeBoss()
+spellCount=spells
+probe:step(1,false,noop)
+challenger.pos = Vector(boss.pos.x-400,boss.pos.y,boss.pos.z)
+probe:step(2,false,noop)
+assert(spells==spellCount and not boss.gesture,'slam should miss a challenger who leaves its radius')
+
+boss = closeBoss()
+probe:step(1,false,noop)
+boss.stunned = true
+probe:step(1.25,false,noop)
+boss.stunned = false
+probe:step(2,false,noop)
+assert(spells==spellCount and not boss.gesture,'stunning the boss during its wind-up should cancel the slam')
+
+boss = closeBoss()
+probe:step(1,false,noop)
+probe:step(2,true,noop)
+assert(spells==spellCount and not boss.gesture,'an expired duel should cancel a pending slam without damaging anyone')
+
+boss, challenger = closeBoss()
+challenger.hp = 0
+local pveVictor
+probe:step(1,false,function(_,_,victor) pveVictor=victor end)
+assert(pveVictor==-1,'neutral victory must report the existing -1 sentinel')
+probe:clear()
+assert(removed==spawned,'neutral rounds leaked units after arena cleanup')
+
+assert(not probe:begin({{id=1,a=0,done=false},{id=2,a=1,b=2,done=false}},function(_,id) return empty[id] end,5),'missing PvP seat must not silently become a PvE opponent')
+assert(removed==spawned,'a failed spawn must clean up encounters already created')
+markers=false;Mode.Activate();assert(think() and tables.state.phase=='blocked');assert(not think())
+print(string.format('PASS: VScript adapter in test harness: sender provenance, buy/replay, reconnect, complete match, PvE lineup/AI, %d/%d spawned/removed, peak=%d, missing-map guard',spawned,removed,peak))

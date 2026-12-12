@@ -1,0 +1,4 @@
+"custom_net_tables"
+{
+    "0" "og_match"
+}

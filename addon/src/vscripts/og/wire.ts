@@ -1,0 +1,25 @@
+import { Request } from './match';
+
+export function parse(value: unknown): Request | undefined {
+    if (typeof value !== 'object' || value === null) return;
+    const r = value as Record<string, unknown>;
+    if (!integer(r.seq, 1, 999999999)) return;
+    if (r.kind === 'buy' && integer(r.slot, 1, 5) && integer(r.rev, 1, 999999999)) {
+        return {kind:r.kind,seq:r.seq,slot:r.slot,rev:r.rev};
+    }
+    if (r.kind === 'reroll' && integer(r.rev, 1, 999999999)) return {kind:r.kind,seq:r.seq,rev:r.rev};
+    if ((r.kind === 'pick' || r.kind === 'sell' || r.kind === 'altar') && typeof r.key === 'string' && r.key.length > 0 && r.key.length <= 32) {
+        return {kind:r.kind,seq:r.seq,key:r.key};
+    }
+}
+
+function integer(v: unknown, min: number, max: number): v is number {
+    return typeof v === 'number' && v >= min && v <= max && Math.floor(v) === v;
+}
+
+export function decideDuel(a: number, b: number, expired: boolean): 'ongoing' | 'a' | 'b' | 'draw' {
+    if (a <= 0 || b <= 0) return a <= 0 && b <= 0 ? 'draw' : a > 0 ? 'a' : 'b';
+    if (!expired) return 'ongoing';
+    if (Math.abs(a-b) <= 5) return 'draw';
+    return a > b ? 'a' : 'b';
+}

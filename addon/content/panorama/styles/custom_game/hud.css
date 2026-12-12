@@ -1,0 +1,22 @@
+.OgHud { width: 100%; height: 100%; }
+.OgConsole { width: 66%; horizontal-align: center; vertical-align: bottom; margin-bottom: 165px; flow-children: down; }
+.OgHeader { width: 100%; flow-children: right; background-color: #111a23ee; padding: 8px; border-top: 2px solid #d6aa59; }
+.OgHeader Label { margin: 0px 10px 0px 0px; color: #e6ecf0; vertical-align: center; font-size: 17px; }
+.OgHeader .OgTitle { color: #f0c77e; font-weight: bold; font-size: 24px; }
+#OgClock, #OgGold { color: #edcc82; font-weight: bold; }
+#OgStatus { color: #ffd1aa; background-color: #161a22cc; font-size: 18px; }
+.OgShop { width: 100%; flow-children: down; }
+.OgFlow { width: 100%; flow-children: right-wrap; }
+.OgColumn { flow-children: down; }
+.OgScore { horizontal-align: right; vertical-align: top; width: 295px; padding: 10px; margin: 105px 14px 0px 0px; background-color: #121b26db; flow-children: down; }
+.OgScore Label { color: #d3dae2; font-size: 15px; margin-bottom: 3px; }
+.OgScore .OgHeading { font-size: 21px; color: #f0c77e; }
+.OgButton { padding: 7px 10px; margin: 2px; background-color: #243444f5; border: 1px solid #536576; }
+.OgButton:hover { background-color: #395063; border-color: #e1b865; }
+.OgButton Label { color: #f0f3f5; font-size: 16px; }
+.OgButton.school-ember { border-color: #d47e60; }
+.OgButton.school-tide { border-color: #5da8cd; }
+.OgButton.school-storm { border-color: #ae8dde; }
+.OgButton.school-stone { border-color: #b6a27b; }
+.OgAltar { color: #edcc82; margin: 10px 9px; }
+.OgDim { opacity: 0.45; }

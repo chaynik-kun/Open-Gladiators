@@ -1,0 +1,166 @@
+import itertools
+import json
+from pathlib import Path
+import sys
+import uuid
+
+
+SPEC = Path(__file__).with_name('arena.json')
+HEADER = '<!-- dmx encoding keyvalues2 1 format vmap 29 -->'
+WALKABLE = 'materials/dev/reflectivity_50.vmat'
+WALL = 'materials/dev/dev_measuregeneric01b.vmat'
+
+
+def quote(value):
+    if isinstance(value, tuple):
+        value = ' '.join(map(str, value))
+    return json.dumps(str(value))
+
+
+def render(element, indent=0, key=None):
+    name, identity, fields = element
+    prefix = '\t' * indent
+    label = quote(name) if key is None else f'{quote(key)} {quote(name)}'
+    yield prefix + label
+    yield prefix + '{'
+    child = prefix + '\t'
+    yield f'{child}"id" "elementid" "{uuid.UUID(int=identity)}"'
+    for key, kind, value in fields:
+        if kind == 'element':
+            yield from render(value, indent + 1, key)
+        elif kind == 'element_array':
+            yield f'{child}{quote(key)} "element_array"'
+            yield child + '['
+            for i, item in enumerate(value):
+                lines = list(render(item, indent + 2))
+                if i < len(value) - 1:
+                    lines[-1] += ','
+                yield from lines
+            yield child + ']'
+        elif kind.endswith('_array'):
+            items = ', '.join(map(quote, value))
+            yield f'{child}{quote(key)} {quote(kind)} [{items}]'
+        else:
+            yield f'{child}{quote(key)} {quote(kind)} {quote(value)}'
+    yield prefix + '}'
+
+
+class Map:
+    def __init__(self):
+        self.ids = itertools.count(1)
+        self.node_ids = itertools.count(1)
+
+    def element(self, name, *fields):
+        return name, next(self.ids), fields
+
+    def node(self, name, fields, origin=(0, 0, 0), angles=(0, 0, 0), children=()):
+        return self.element(name,
+                            ('origin', 'vector3', tuple(origin)), ('angles', 'qangle', angles),
+                            ('scales', 'vector3', (1, 1, 1)), ('nodeID', 'int', next(self.node_ids)),
+                            ('children', 'element_array', children), *fields)
+
+    def entity(self, classname, origin=(0, 0, 0), angles=(0, 0, 0), children=(), **properties):
+        kind = 'CMapWorld' if classname == 'worldspawn' else 'CMapEntity'
+        props = self.element('EditGameClassProps', ('classname', 'string', classname),
+                             *((k, 'string', v) for k, v in properties.items()))
+        fields = [('entity_properties', 'element', props), ('connectionsData', 'element_array', ())]
+        if kind == 'CMapWorld':
+            fields.append(('mapUsageType', 'string', 'standard'))
+        return self.node(kind, fields, origin, angles, children)
+
+    def stream_set(self, size, *streams):
+        data = [self.element('CDmePolygonMeshDataStream', ('name', 'string', name + ':0'),
+                             ('standardAttributeName', 'string', name), ('semanticName', 'string', name),
+                             ('semanticIndex', 'int', 0), ('vertexBufferLocation', 'int', 0),
+                             ('dataStateFlags', 'int', flags), ('data', kind + '_array', values))
+                for name, kind, flags, values in streams]
+        return self.element('CDmePolygonMeshDataArray', ('size', 'int', size),
+                            ('streams', 'element_array', data))
+
+    def box(self, lo, hi, walkable=False):
+        x, y, z = lo
+        X, Y, Z = hi
+        vertices = [(x,y,z), (X,y,z), (X,Y,z), (x,Y,z), (x,y,Z), (X,y,Z), (X,Y,Z), (x,Y,Z)]
+        faces = [(0,1,2,3), (4,7,6,5), (0,4,5,1), (1,5,6,2), (2,6,7,3), (3,7,4,0)]
+        normals = [(0,0,-1), (0,0,1), (0,-1,0), (1,0,0), (0,1,0), (-1,0,0)]
+        u_axes = [(1,0,0)] * 3 + [(0,1,0), (-1,0,0), (0,-1,0)]
+        v_axes = [(0,1,0), (0,-1,0)] + [(0,0,-1)] * 4
+        edge_ids = {}
+        for face in faces:
+            for a, b in zip(face, face[1:] + face[:1]):
+                if (a, b) not in edge_ids:
+                    idx = len(edge_ids)
+                    edge_ids[a, b], edge_ids[b, a] = idx, idx + 1
+
+        vertex_edges = [-1] * 8
+        face_edges = []
+        dest, following, edge_face = ([-1] * 24 for _ in range(3))
+        for fi, face in enumerate(faces):
+            cycle = [edge_ids[a, b] for a, b in zip(face, face[1:] + face[:1])]
+            face_edges.append(cycle[0])
+            for i, edge in enumerate(cycle):
+                a, b = face[i], face[(i+1) % 4]
+                vertex_edges[a] = edge
+                dest[edge] = b
+                following[edge] = cycle[(i+1) % 4]
+                edge_face[edge] = fi
+
+        uv = [tuple(sum(p * a for p, a in zip(vertices[b], axis[fi])) / 128
+                    for axis in (u_axes, v_axes)) for b, fi in zip(dest, edge_face)]
+        mesh = self.element('CDmePolygonMesh', ('name', 'string', 'meshData'),
+                            ('vertexEdgeIndices', 'int_array', vertex_edges), ('vertexDataIndices', 'int_array', range(8)),
+                            ('edgeVertexIndices', 'int_array', dest), ('edgeOppositeIndices', 'int_array', (i ^ 1 for i in range(24))),
+                            ('edgeNextIndices', 'int_array', following), ('edgeFaceIndices', 'int_array', edge_face),
+                            ('edgeDataIndices', 'int_array', (i // 2 for i in range(24))),
+                            ('edgeVertexDataIndices', 'int_array', range(24)), ('faceEdgeIndices', 'int_array', face_edges),
+                            ('faceDataIndices', 'int_array', range(6)),
+                            ('materials', 'string_array', (WALL, WALKABLE) if walkable else (WALL,)),
+                            ('vertexData', 'element', self.stream_set(8, ('position', 'vector3', 3, vertices))),
+                            ('edgeData', 'element', self.stream_set(12, ('flags', 'int', 3, [0] * 12))),
+                            ('faceVertexData', 'element', self.stream_set(24,
+                                ('texcoord', 'vector2', 1, uv),
+                                ('normal', 'vector3', 1, [normals[fi] for fi in edge_face]),
+                                ('tangent', 'vector4', 1, [(*u_axes[fi], -1) for fi in edge_face]))),
+                            ('faceData', 'element', self.stream_set(6,
+                                ('materialindex', 'int', 8, (0, int(walkable), 0, 0, 0, 0)),
+                                ('flags', 'int', 3, [0] * 6), ('lightmapScaleBias', 'int', 1, [0] * 6),
+                                ('textureScale', 'vector2', 0, [(1, 1)] * 6),
+                                ('textureAxisU', 'vector4', 0, [(*u, 0) for u in u_axes]),
+                                ('textureAxisV', 'vector4', 0, [(*v, 0) for v in v_axes]))),
+                            ('subdivisionData', 'element', self.element('CDmePolygonMeshSubdivisionData',
+                                ('subdivisionLevels', 'int_array', [0] * 8), ('streams', 'element_array', ()))))
+        return self.node('CMapMesh', [('meshData', 'element', mesh), ('physicsType', 'string', 'default'),
+                                     ('bakelighting', 'bool', 1), ('renderAmt', 'int', 255),
+                                     ('tintColor', 'color', (255, 255, 255, 255))])
+
+    def platform(self, bounds):
+        x, y, X, Y = bounds
+        return [self.box((x,y,64), (X,Y,96), walkable=True),
+                self.box((x-64,y-64,64), (x,Y+64,352)), self.box((X,y-64,64), (X+64,Y+64,352)),
+                self.box((x,y-64,64), (X,y,352)), self.box((x,Y,64), (X,Y+64,352))]
+
+
+def generate(spec):
+    doc = Map()
+    lx, ly, lz = spec['lobby']['origin']
+    lobby_bounds = (lx - 960, ly - 720, lx + 960, ly + 720)
+    regions = [a['bounds'] for a in spec['arenas']] + [lobby_bounds]
+    markers = [spec['lobby']] + [a[side] for a in spec['arenas'] for side in ('a', 'b')]
+    children = [mesh for bounds in regions for mesh in doc.platform(bounds)]
+    children.extend(doc.entity('info_target', **marker) for marker in markers)
+    slots = [(-576, -320), (-192, -320), (192, -320), (576, -320),
+             (-576, 320), (-192, 320), (192, 320), (576, 320)]
+    for team, (dx, dy) in zip((2, 3, 6, 7, 8, 9, 10, 11), slots, strict=True):
+        children.append(doc.entity('info_player_start_dota', (lx + dx, ly + dy, lz),
+                                   (0, 90 if dy < 0 else 270, 0), teamnumber=team, team_slot=0, Disabled=0))
+    children.append(doc.entity('env_global_light', (lx, ly, 768), (45, 20, 180),
+                               color='255 245 228', lightscale=1, ambientcolor1='135 153 176',
+                               ambientscale1=1, enableshadows=1))
+    root = doc.element('CMapRootElement', ('isprefab', 'bool', 0),
+                       ('editorversion', 'int', 400), ('editorbuild', 'int', 8600),
+                       ('world', 'element', doc.entity('worldspawn', children=children)))
+    return '\n'.join((HEADER, *render(root), ''))
+
+
+if __name__ == '__main__':
+    sys.stdout.buffer.write(generate(json.loads(SPEC.read_text())).encode('ascii'))

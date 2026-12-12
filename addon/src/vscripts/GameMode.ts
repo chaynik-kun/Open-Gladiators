@@ -1,0 +1,183 @@
+import { reloadable } from './lib/tstl-utils';
+import { cards, heroes } from './og/catalog';
+import { Combat } from './og/combat';
+import { Match, Seat } from './og/match';
+import { parse } from './og/wire';
+
+const teams = [DotaTeam.GOODGUYS,DotaTeam.BADGUYS,DotaTeam.CUSTOM_1,DotaTeam.CUSTOM_2,DotaTeam.CUSTOM_3,DotaTeam.CUSTOM_4,DotaTeam.CUSTOM_5,DotaTeam.CUSTOM_6];
+const time = { selection:24, prepare:35, battle:32 };
+
+declare global { interface CDOTAGameRules { Addon: GameMode } }
+
+@reloadable
+export class GameMode {
+    private readonly match = new Match(RandomInt(1,2000000000),teams.length);
+    private readonly combat = new Combat();
+    private readonly controllers: Record<number,PlayerID | undefined> = {};
+    private readonly recent: Record<number,number | undefined> = {};
+    private until = 0;
+    private lastSync = 0;
+    private blocked = false;
+
+    public static Precache(this: void, context: CScriptPrecacheContext): void { Combat.precache(context); }
+    public static Activate(this: void): void { GameRules.Addon = new GameMode(); }
+
+    constructor() {
+        teams.forEach(team=>GameRules.SetCustomGameTeamMaxPlayers(team,1));
+        GameRules.SetShowcaseTime(0);
+        GameRules.SetHeroSelectionTime(0);
+        GameRules.SetPreGameTime(0);
+        GameRules.SetHeroRespawnEnabled(false);
+        const mode = GameRules.GetGameModeEntity();
+        mode.SetCustomGameForceHero('npc_dota_hero_wisp');
+        mode.SetFogOfWarDisabled(true);
+        mode.SetExecuteOrderFilter(event=>event.issuer_player_id_const < 0,this);
+        ListenToGameEvent('npc_spawned', event=>{
+            const npc = EntIndexToHScript(event.entindex) as CDOTA_BaseNPC | undefined;
+            if (npc && npc.IsRealHero()) {
+                npc.AddNoDraw();
+                npc.AddNewModifier(npc,undefined,'modifier_invulnerable',{});
+                npc.AddNewModifier(npc,undefined,'modifier_disarmed',{});
+                const lobby = Entities.FindByName(undefined,'og_lobby');
+                if (lobby) FindClearSpaceForUnit(npc,lobby.GetAbsOrigin(),true);
+            }
+        },undefined);
+        CustomGameEventManager.RegisterListener('og_command',(source,data)=>{
+            const player = this.fromSource(source);
+            if (!player) return;
+            const seat = this.seatFor(player.GetPlayerID());
+            if (seat === undefined || !this.rateLimit(seat)) return;
+            const request = parse(data);
+            const accepted = !this.blocked && request !== undefined && this.match.act(seat,request);
+            this.sendPrivate(seat,accepted ? 1 : 0);
+            if (accepted && request?.kind === 'pick') this.publish();
+        });
+        CustomGameEventManager.RegisterListener('og_sync',(source)=>{
+            const player = this.fromSource(source);
+            if (!player) return;
+            const seat = this.seatFor(player.GetPlayerID());
+            if (seat !== undefined && this.rateLimit(seat)) this.sendPrivate(seat,1);
+        });
+        const catalogue: OgCatalogue = {heroes:{},cards:{}};
+        heroes.forEach((g,i)=>catalogue.heroes[i+1]=g);
+        for (const c of cards) catalogue.cards[c.id] = {...c,key:c.id};
+        CustomNetTables.SetTableValue('og_match','catalogue',catalogue);
+        this.publish();
+        GameRules.GetGameModeEntity().SetContextThink('open_gladiators',()=>this.tick(),0.25);
+    }
+
+    public Reload(): void { this.publish(); }
+
+    private fromSource(source: EntityIndex): CDOTAPlayerController | undefined {
+        for (let seat=0;seat<teams.length;seat++) {
+            const id = this.controllers[seat];
+            if (id !== undefined) {
+                const player = PlayerResource.GetPlayer(id);
+                if (player && player.entindex() === source) return player;
+            }
+        }
+    }
+
+    private seatFor(id: PlayerID): number | undefined {
+        for (let seat=0;seat<teams.length;seat++) if (this.controllers[seat] === id) return seat;
+    }
+
+    private rateLimit(seat: number): boolean {
+        const now = Time();
+        if ((this.recent[seat] ?? -1) > now) return false;
+        this.recent[seat] = now+0.12;
+        return true;
+    }
+
+    private hostStart(now: number): void {
+        if (!Combat.validateMap()) { this.blocked = true; this.publish(); return; }
+        for (let id=0;id<24;id++) if (PlayerResource.IsValidPlayerID(id)) {
+            const seat = teams.indexOf(PlayerResource.GetTeam(id));
+            if (seat >= 0 && this.match.addHuman(seat)) this.controllers[seat]=id;
+        }
+        this.match.start();
+        this.until = now+time.selection;
+        this.publish();
+    }
+
+    private tick(): number | undefined {
+        if (this.blocked || this.match.phase === 'finished') return;
+        const now = GameRules.GetGameTime();
+        if (this.match.phase === 'lobby') {
+            if (GameRules.State_Get() === GameState.GAME_IN_PROGRESS) this.hostStart(now);
+            return 0.25;
+        }
+        if (now >= this.lastSync) {
+            for (const p of this.match.seats()) {
+                const id = this.controllers[p.id];
+                if (id !== undefined) {
+                    const connected = PlayerResource.GetConnectionState(id) === ConnectionState.CONNECTED;
+                    if (connected !== p.connected) {
+                        this.match.setConnected(p.id,connected);
+                        if (connected) this.camera(p, this.match.phase === 'battle');
+                    }
+                    if (connected) this.sendPrivate(p.id,1);
+                }
+            }
+            this.lastSync = now+2;
+            this.publish();
+        }
+        if (this.match.phase === 'battle') {
+            this.combat.step(now,now >= this.until,(duel,who)=>{ this.match.resolve(duel,who); });
+            if (this.match.advance()) {
+                this.match.seats().forEach(p=>this.camera(p,false));
+                this.combat.clear();
+                this.publishHistory();
+                if (this.match.winner !== undefined) {
+                    GameRules.SetGameWinner(teams[this.match.winner]);
+                    this.until = now;
+                } else this.until = now+time.prepare;
+                this.publish();
+            }
+        } else if (now >= this.until) {
+            this.match.advance();
+            if (this.match.duels.length > 0 && this.wasBattle()) {
+                this.until = now+time.battle;
+                if (!this.combat.begin(this.match.duels,id=>this.match.player(id),this.match.round)) this.blocked = true;
+                if (!this.blocked) this.match.seats().forEach(p=>this.camera(p,true));
+            } else this.until = now+time.prepare;
+            this.publish();
+            this.match.seats().forEach(p=>this.sendPrivate(p.id,1));
+        }
+        return 0.25;
+    }
+
+    private wasBattle(): boolean { return this.match.phase === 'battle'; }
+
+    private camera(p: Seat, fight: boolean): void {
+        const id = this.controllers[p.id];
+        if (id !== undefined) PlayerResource.SetCameraTarget(id,fight ? this.combat.camera(p.id) : undefined);
+    }
+
+    private publish(): void {
+        const payload: OgPublic = {phase:this.blocked ? 'blocked' : this.match.phase,round:this.match.round,ends:this.until,winner:this.match.winner??-1,players:{}};
+        for (const p of this.match.seats()) payload.players[p.id+1]={id:p.id,hero:p.hero,hp:p.hp,wins:p.wins,losses:p.losses,bot:p.bot?1:0,connected:p.connected?1:0};
+        CustomNetTables.SetTableValue('og_match','state',payload);
+    }
+
+    private publishHistory(): void {
+        const payload: OgHistory = {rounds:{}};
+        this.match.history.slice(-24).forEach((r,i)=>payload.rounds[i+1]={round:r.round,a:r.a,b:r.b??-1,winner:r.victor??-2});
+        CustomNetTables.SetTableValue('og_match','history',payload);
+    }
+
+    private sendPrivate(id: number, accepted: number): void {
+        const pid = this.controllers[id];
+        const p = this.match.player(id);
+        if (pid === undefined || !p) return;
+        const player = PlayerResource.GetPlayer(pid);
+        if (!player) return;
+        const payload: OgPrivate = {id,hero:p.hero,gold:p.gold,seq:p.seq,rev:p.rev,altar:p.altar??'',offers:{},build:{},accepted};
+        p.offers.forEach((key,i)=>{
+            const c=cards.find(x=>x.id===key);
+            if (c) payload.offers[i+1]={...c,key};
+        });
+        for (const key of Object.keys(p.build)) payload.build[key]=p.build[key]!;
+        CustomGameEventManager.Send_ServerToPlayer(player,'og_private',payload);
+    }
+}

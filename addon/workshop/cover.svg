@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <radialGradient id="shade"><stop offset="0" stop-color="#25364a"/><stop offset="1" stop-color="#0a1019"/></radialGradient>
+    <linearGradient id="gold" x2="1" y2="1"><stop stop-color="#f9e1a3"/><stop offset="1" stop-color="#a67735"/></linearGradient>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#shade)"/>
+  <path d="M50 110H974V914H50Z M90 150H934V874H90Z" fill="none" stroke="#bd9b5b" stroke-opacity=".55" stroke-width="2"/>
+  <path d="M512 155L766 409 512 663 258 409Z" fill="#121b29" stroke="url(#gold)" stroke-width="8"/>
+  <path d="M512 177L617 282 512 387 407 282Z" fill="#ce7459"/>
+  <path d="M534 409L639 304 744 409 639 514Z" fill="#679ff0"/>
+  <path d="M512 431L617 536 512 641 407 536Z" fill="#c7a972"/>
+  <path d="M280 409L385 304 490 409 385 514Z" fill="#af90db"/>
+  <path d="M512 298L548 373 624 409 548 445 512 520 476 445 400 409 476 373Z" fill="#fbe3ae" stroke="#202536" stroke-width="12"/>
+  <text x="512" y="753" fill="#edc987" text-anchor="middle" font-size="77" font-family="DejaVu Serif, serif" font-weight="bold">OPEN GLADIATORS</text>
+  <text x="512" y="817" fill="#d2deeb" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="26" letter-spacing="7">ELEMENTAL AUTO BATTLER</text>
+</svg>

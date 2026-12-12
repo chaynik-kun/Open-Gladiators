@@ -1,0 +1,205 @@
+{
+  "map": "open_gladiators_arena",
+  "lobby": {
+    "targetname": "og_lobby",
+    "origin": [
+      0,
+      4300,
+      128
+    ]
+  },
+  "arenas": [
+    {
+      "bounds": [
+        -6220,
+        -3410,
+        -3980,
+        -1690
+      ],
+      "a": {
+        "targetname": "og_arena_1_a",
+        "origin": [
+          -5480,
+          -2550,
+          128
+        ]
+      },
+      "b": {
+        "targetname": "og_arena_1_b",
+        "origin": [
+          -4720,
+          -2550,
+          128
+        ]
+      }
+    },
+    {
+      "bounds": [
+        -2820,
+        -3410,
+        -580,
+        -1690
+      ],
+      "a": {
+        "targetname": "og_arena_2_a",
+        "origin": [
+          -2080,
+          -2550,
+          128
+        ]
+      },
+      "b": {
+        "targetname": "og_arena_2_b",
+        "origin": [
+          -1320,
+          -2550,
+          128
+        ]
+      }
+    },
+    {
+      "bounds": [
+        580,
+        -3410,
+        2820,
+        -1690
+      ],
+      "a": {
+        "targetname": "og_arena_3_a",
+        "origin": [
+          1320,
+          -2550,
+          128
+        ]
+      },
+      "b": {
+        "targetname": "og_arena_3_b",
+        "origin": [
+          2080,
+          -2550,
+          128
+        ]
+      }
+    },
+    {
+      "bounds": [
+        3980,
+        -3410,
+        6220,
+        -1690
+      ],
+      "a": {
+        "targetname": "og_arena_4_a",
+        "origin": [
+          4720,
+          -2550,
+          128
+        ]
+      },
+      "b": {
+        "targetname": "og_arena_4_b",
+        "origin": [
+          5480,
+          -2550,
+          128
+        ]
+      }
+    },
+    {
+      "bounds": [
+        -6220,
+        -10,
+        -3980,
+        1710
+      ],
+      "a": {
+        "targetname": "og_arena_5_a",
+        "origin": [
+          -5480,
+          850,
+          128
+        ]
+      },
+      "b": {
+        "targetname": "og_arena_5_b",
+        "origin": [
+          -4720,
+          850,
+          128
+        ]
+      }
+    },
+    {
+      "bounds": [
+        -2820,
+        -10,
+        -580,
+        1710
+      ],
+      "a": {
+        "targetname": "og_arena_6_a",
+        "origin": [
+          -2080,
+          850,
+          128
+        ]
+      },
+      "b": {
+        "targetname": "og_arena_6_b",
+        "origin": [
+          -1320,
+          850,
+          128
+        ]
+      }
+    },
+    {
+      "bounds": [
+        580,
+        -10,
+        2820,
+        1710
+      ],
+      "a": {
+        "targetname": "og_arena_7_a",
+        "origin": [
+          1320,
+          850,
+          128
+        ]
+      },
+      "b": {
+        "targetname": "og_arena_7_b",
+        "origin": [
+          2080,
+          850,
+          128
+        ]
+      }
+    },
+    {
+      "bounds": [
+        3980,
+        -10,
+        6220,
+        1710
+      ],
+      "a": {
+        "targetname": "og_arena_8_a",
+        "origin": [
+          4720,
+          850,
+          128
+        ]
+      },
+      "b": {
+        "targetname": "og_arena_8_b",
+        "origin": [
+          5480,
+          850,
+          128
+        ]
+      }
+    }
+  ]
+}
