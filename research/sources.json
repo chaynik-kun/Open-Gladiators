@@ -1,0 +1,167 @@
+{
+  "version": 1,
+  "sources": [
+    {
+      "id": 1,
+      "url": "https://steamcommunity.com/sharedfiles/filedetails/?id=3147450491",
+      "title": "Steam Workshop — Auto Gladiators",
+      "accessed": "2026-12-12"
+    },
+    {
+      "id": 2,
+      "url": "https://api.steampowered.com/ISteamRemoteStorage/GetPublishedFileDetails/v1",
+      "title": "Steam Workshop — общедоступные метаданные item 3147450491 (POST)",
+      "accessed": "2026-12-12"
+    },
+    {
+      "id": 3,
+      "url": "https://raw.githubusercontent.com/kq7v/dota2-customs/main/README.md",
+      "title": "kq7v/dota2-customs — схема выгрузки",
+      "accessed": "2026-12-12"
+    },
+    {
+      "id": 4,
+      "url": "https://github.com/kq7v/dota2-customs/tree/auto-gladiators",
+      "title": "kq7v/dota2-customs — ветка auto-gladiators",
+      "accessed": "2026-12-12"
+    },
+    {
+      "id": 5,
+      "url": "https://github.com/ValveResourceFormat/ValveResourceFormat/releases/tag/21.2",
+      "title": "Source 2 Viewer 21.2 — официальный релиз",
+      "accessed": "2026-12-12"
+    },
+    {
+      "id": 6,
+      "url": "https://raw.githubusercontent.com/ModDota/TypeScriptAddonTemplate/master/README.md",
+      "title": "ModDota TypeScriptAddonTemplate — README",
+      "accessed": "2026-12-12"
+    },
+    {
+      "id": 7,
+      "url": "https://raw.githubusercontent.com/ex3lite/Dota2_Workshop_MCP/main/README.md",
+      "title": "Dota2 Workshop MCP — README",
+      "accessed": "2026-12-12"
+    },
+    {
+      "id": 8,
+      "url": "https://store.steampowered.com/subscriber_agreement",
+      "title": "Steam Subscriber Agreement",
+      "accessed": "2026-12-12"
+    },
+    {
+      "id": 9,
+      "url": "https://s2v.app/ValveResourceFormat/guides/command-line.html",
+      "title": "Source2Viewer-CLI — гайд",
+      "accessed": "2026-12-12"
+    },
+    {
+      "id": 10,
+      "url": "https://hermesagent.com/docs/user-guide/features/mcp",
+      "title": "Hermes Agent — MCP",
+      "accessed": "2026-12-12"
+    },
+    {
+      "id": 11,
+      "url": "https://api.github.com/repos/ValveSoftware/Proton/issues/318",
+      "title": "ValveSoftware/Proton issue #318 — Dota 2 Workshop Tools",
+      "accessed": "2026-12-12"
+    },
+    {
+      "id": 12,
+      "url": "https://steamcdn-a.akamaihd.net/client/installer/steamcmd_linux.tar.gz",
+      "title": "Valve CDN — SteamCMD Linux bootstrap",
+      "accessed": "2026-12-12"
+    },
+    {
+      "id": 13,
+      "url": "https://raw.githubusercontent.com/ValveResourceFormat/ValveResourceFormat/21.2/README.md",
+      "title": "ValveResourceFormat 21.2 — возможности и лицензия",
+      "accessed": "2026-12-12"
+    },
+    {
+      "id": 14,
+      "url": "https://raw.githubusercontent.com/ValveResourceFormat/ValveResourceFormat/21.2/Tests/Files/small_map_with_material.vpk",
+      "title": "VRF 21.2 — тестовый VPK отдельный от Workshop",
+      "accessed": "2026-12-12"
+    },
+    {
+      "id": 15,
+      "url": "https://github.com/ModDota/TypeScriptAddonTemplate/tree/cc021e25d9314015fc2338850ef85593e2ffcbde",
+      "title": "ModDota — закреплённый шаблон",
+      "accessed": "2026-12-12"
+    },
+    {
+      "id": 16,
+      "url": "https://github.com/ex3lite/Dota2_Workshop_MCP/tree/db04afc9a33cc87c1dccce37a85f837df7595990",
+      "title": "Dota2 Workshop MCP — закреплённая ревизия",
+      "accessed": "2026-12-12"
+    },
+    {
+      "id": 17,
+      "url": "https://github.com/kq7v/dota2-customs/tree/cd98db1e83e9a89f109eb6d3cce221c23a96bdef",
+      "title": "Auto Gladiators — зафиксированный исторический GitHub-снимок",
+      "accessed": "2026-12-12"
+    },
+    {
+      "id": 18,
+      "url": "https://github.com/kq7v/dota2-customs/blob/cd98db1e83e9a89f109eb6d3cce221c23a96bdef/info.json",
+      "title": "GitHub-снимок — Workshop ID и время обновления (локальный git checkout)",
+      "accessed": "2026-12-12"
+    },
+    {
+      "id": 19,
+      "url": "https://www.dota2.com/news",
+      "title": "Valve — официальный журнал обновлений Dota 2",
+      "accessed": "2026-12-12"
+    },
+    {
+      "id": 20,
+      "url": "https://api.steampowered.com/ISteamNews/GetNewsForApp/v2/?appid=570&count=7&maxlength=220",
+      "title": "Steam News App 570",
+      "accessed": "2026-12-12"
+    },
+    {
+      "id": 21,
+      "url": "https://github.com/ValveSoftware/Dota2-Gameplay/issues/35085",
+      "title": "Пользовательские отчёты о Finding Server (август 2026)",
+      "accessed": "2026-12-12"
+    },
+    {
+      "id": 22,
+      "url": "https://github.com/ValveSoftware/Dota2-Gameplay/issues/35302",
+      "title": "Пользовательские отчёты о Player-Hosted fallback (сентябрь 2026)",
+      "accessed": "2026-12-12"
+    },
+    {
+      "id": 23,
+      "url": "https://github.com/ValveSoftware/Dota2-Gameplay/issues/35522",
+      "title": "Пользовательский отчёт о сбое загрузки Player-Hosted",
+      "accessed": "2026-12-12"
+    },
+    {
+      "id": 24,
+      "url": "https://github.com/ValveSoftware/Dota2-Gameplay/issues/36992",
+      "title": "Запрос стороннего разработчика о поддержке своих выделенных серверов",
+      "accessed": "2026-12-12"
+    },
+    {
+      "id": 25,
+      "url": "https://github.com/13k/dota2-tools-proton",
+      "title": "Архивный проект запуска Workshop Tools на Proton",
+      "accessed": "2026-12-12"
+    },
+    {
+      "id": 26,
+      "url": "https://moddota.com",
+      "title": "Документация сообщества ModDota",
+      "accessed": "2026-12-12"
+    },
+    {
+      "id": 27,
+      "url": "https://steamcommunity.com/app/570/discussions",
+      "title": "Публичные обсуждения Dota 2 в Steam",
+      "accessed": "2026-12-12"
+    }
+  ]
+}

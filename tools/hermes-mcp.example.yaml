@@ -1,0 +1,30 @@
+mcp_servers:
+  dota2_workshop:
+    command: /usr/sbin/bwrap
+    args:
+      - --ro-bind
+      - /
+      - /
+      - --dev
+      - /dev
+      - --proc
+      - /proc
+      - --unshare-net
+      - --chdir
+      - /home/chaynik/open-gladiators/addon
+      - --
+      - /home/chaynik/.hermes/tools/node-26.12.1-linux-x64/bin/node
+      - /home/chaynik/open-gladiators/tools/Dota2_Workshop_MCP/dist/index.js
+    env:
+      DOTA2_ADDON_DIR: /home/chaynik/open-gladiators/addon
+      DOTA2_PATH: /home/chaynik/.local/share/Steam/steamapps/common/dota 2 beta
+    connect_timeout: 20
+    tools:
+      include:
+        - dota_doctor
+        - lua_api_search
+        - docs_search
+    sampling:
+      enabled: false
+    elicitation:
+      enabled: false
