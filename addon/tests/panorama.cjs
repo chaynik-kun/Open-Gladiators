@@ -28,6 +28,7 @@ assert.equal(byId('#OgGold').text.includes('10'),true);
 const currentOffer = byId('#OgOffers').children[0];
 assert.ok(currentOffer.children.some(node=>node.text === '5 Gold'), 'card price must have its own label');
 assert.equal(byId('#OgRound').text,'Round 2');
+assert.equal(byId('#OgPrompt').text,'Shop Prompt','the player gets a phase-specific action cue');
 assert.equal(byId('#OgPlayers').children[0].children.some(node=>node.text === '40'),true,'roster shows HP in a separate badge');
 tableListener('og_match','state',{phase:'prepare',round:2,ends:120,winner:-1,players:{1:{id:0,hero:'axe',hp:40,wins:1,losses:0,bot:0,connected:1}}});
 assert.equal(byId('#OgOffers').children[0],currentOffer,'unchanged public snapshot must retain the focused shop button');

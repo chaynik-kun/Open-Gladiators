@@ -36,6 +36,20 @@ interface Encounter { readonly duel: Duel; readonly a: Actor; readonly b: Actor 
 
 export class Combat {
     private encounters: Encounter[] = [];
+
+    public static lobbyPreview(id: string, origin: Vector, team: DotaTeam): CDOTA_BaseNPC | undefined {
+        if (!hero(id)) return;
+        const unit=CreateUnitByName('og_melee',origin,true,undefined,undefined,team);
+        if (!unit) return;
+        const appearance=model(id);
+        unit.SetModel(appearance);
+        unit.SetOriginalModel(appearance);
+        unit.SetModelScale(1.25);
+        unit.SetForwardVector(Vector(0,-1,0));
+        unit.AddNewModifier(unit,undefined,'modifier_invulnerable',{});
+        unit.AddNewModifier(unit,undefined,'modifier_disarmed',{});
+        return unit;
+    }
     public static precache(context: CScriptPrecacheContext): void {
         heroes.forEach(h => PrecacheResource('model',model(h.id),context));
         pveOpponents.forEach(p=>PrecacheResource('model',p.model,context));

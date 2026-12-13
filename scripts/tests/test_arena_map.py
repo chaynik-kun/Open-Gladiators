@@ -125,7 +125,7 @@ class ArenaMapTests(unittest.TestCase):
             expected.update((((x, y, 64), (X, Y, 96)),
                              ((x-64, y-64, 64), (x, Y+64, 352)),
                              ((X, y-64, 64), (X+64, Y+64, 352)),
-                             ((x, y-64, 64), (X, y, 352)),
+                             ((x, y-64, 64), (X, y, 160)),
                              ((x, Y, 64), (X, Y+64, 352))))
         self.assertEqual(bounds, expected)
         for i, (x, y, X, Y) in enumerate(regions):

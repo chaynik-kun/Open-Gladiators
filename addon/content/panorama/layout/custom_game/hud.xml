@@ -15,6 +15,7 @@
             <Panel id="OgHistory" class="OgColumn" hittest="false" />
         </Panel>
         <Panel class="OgConsole" hittest="false">
+            <Label id="OgPrompt" hittest="false" />
             <Panel id="OgOffers" class="OgFlow" hittest="false" />
             <Panel id="OgActions" class="OgFlow" hittest="false" />
         </Panel>

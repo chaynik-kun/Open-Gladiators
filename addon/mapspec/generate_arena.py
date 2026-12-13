@@ -137,7 +137,7 @@ class Map:
         x, y, X, Y = bounds
         return [self.box((x,y,64), (X,Y,96), walkable=True),
                 self.box((x-64,y-64,64), (x,Y+64,352)), self.box((X,y-64,64), (X+64,Y+64,352)),
-                self.box((x,y-64,64), (X,y,352)), self.box((x,Y,64), (X,Y+64,352))]
+                self.box((x,y-64,64), (X,y,160)), self.box((x,Y,64), (X,Y+64,352))]
 
 
 def generate(spec):

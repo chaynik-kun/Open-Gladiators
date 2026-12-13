@@ -30,10 +30,11 @@ Button.OgSchool:hover { background-color: #304c70; }
 .OgSchool .OgSchoolCount { color: #c9dbef; font-size: 14px; }
 .OgSchoolIcon { width: 25px; height: 25px; vertical-align: center; }
 .OgLoadoutHeader { flow-children: right; width: 100%; margin-bottom: 5px; }
-.OgSelfPortrait { width: 42px; height: 42px; margin-right: 7px; }
+.OgSelfPortrait { width: 55px; height: 55px; margin-right: 7px; border: 1px solid #9aabbe; }
 #OgIdentity { font-weight: bold; }
 #OgGold { color: #ffda86; }
 .OgConsole { width: 60%; horizontal-align: center; vertical-align: bottom; margin-bottom: 24px; flow-children: down; }
+#OgPrompt { horizontal-align: center; color: #ffda92; font-size: 15px; font-weight: bold; text-shadow: 1px 2px 3px 2 #08101b; margin-bottom: 3px; }
 .OgFlow { horizontal-align: center; flow-children: right-wrap; }
 #OgOffers { width: 100%; }
 .OgCard, .OgChoice { flow-children: down; width: 19%; margin: 2px 0.5%; padding: 7px 5px; border: 1px solid #7d94ad; border-bottom: 2px solid #ab9468; background-color: gradient(linear, 0% 0%, 0% 100%, from(#304f72f9), to(#14243af8)); }

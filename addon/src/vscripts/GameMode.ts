@@ -14,6 +14,7 @@ export class GameMode {
     private readonly match = new Match(RandomInt(1,2000000000),teams.length);
     private readonly combat = new Combat();
     private readonly controllers: Record<number,PlayerID | undefined> = {};
+    private readonly previews: Record<number,{hero:string;unit:CDOTA_BaseNPC} | undefined> = {};
     private readonly recent: Record<number,number | undefined> = {};
     private until = 0;
     private lastSync = 0;
@@ -50,7 +51,11 @@ export class GameMode {
             const request = parse(data);
             const accepted = !this.blocked && request !== undefined && this.match.act(seat,request);
             this.sendPrivate(seat,accepted ? 1 : 0);
-            if (accepted && request?.kind === 'pick') this.publish();
+            if (accepted && request?.kind === 'pick') {
+                const p=this.match.player(seat);
+                if (p) this.camera(p,false);
+                this.publish();
+            }
         });
         CustomGameEventManager.RegisterListener('og_sync',(source)=>{
             const player = this.fromSource(source);
@@ -97,6 +102,7 @@ export class GameMode {
         }
         this.match.start();
         this.until = now+time.selection;
+        this.match.seats().forEach(p=>this.camera(p,false));
         this.publish();
     }
 
@@ -140,7 +146,10 @@ export class GameMode {
                 this.until = now+time.battle;
                 if (!this.combat.begin(this.match.duels,id=>this.match.player(id),this.match.round)) this.blocked = true;
                 if (!this.blocked) this.match.seats().forEach(p=>this.camera(p,true));
-            } else this.until = now+time.prepare;
+            } else {
+                this.until = now+time.prepare;
+                this.match.seats().forEach(p=>this.camera(p,false));
+            }
             this.publish();
             this.match.seats().forEach(p=>this.sendPrivate(p.id,1));
         }
@@ -151,7 +160,26 @@ export class GameMode {
 
     private camera(p: Seat, fight: boolean): void {
         const id = this.controllers[p.id];
-        if (id !== undefined) PlayerResource.SetCameraTarget(id,fight ? this.combat.camera(p.id) : undefined);
+        if (id === undefined) return;
+        const preview=this.previews[p.id];
+        if (fight || this.match.winner !== undefined) {
+            PlayerResource.SetCameraTarget(id,fight ? this.combat.camera(p.id) : undefined);
+            if (preview && !preview.unit.IsNull()) UTIL_Remove(preview.unit);
+            delete this.previews[p.id];
+            return;
+        }
+        if (preview && preview.hero === p.hero && !preview.unit.IsNull()) {
+            PlayerResource.SetCameraTarget(id,preview.unit);
+            return;
+        }
+        const lobby=Entities.FindByName(undefined,'og_lobby');
+        const center=lobby?.GetAbsOrigin();
+        const unit=center && p.hero !== '' && p.hp > 0
+            ? Combat.lobbyPreview(p.hero,Vector(center.x+(p.id%4-1.5)*375,center.y+(p.id<4 ? -240 : 240),center.z),teams[p.id])
+            : undefined;
+        this.previews[p.id]=unit !== undefined ? {hero:p.hero,unit} : undefined;
+        PlayerResource.SetCameraTarget(id,unit ?? PlayerResource.GetSelectedHeroEntity(id));
+        if (preview && !preview.unit.IsNull()) UTIL_Remove(preview.unit);
     }
 
     private publish(): void {

@@ -14,8 +14,9 @@ local function controller(id, entity)
     return {GetPlayerID=function() return id end,entindex=function() return entity end}
 end
 local players = {[7]=controller(7,171),[13]=controller(13,172)}
-local connected = {[7]=true,[13]=true}
-PlayerResource = {IsValidPlayerID=function(_,id) return players[id] ~= nil end,GetTeam=function(_,id) return id==7 and 8 or 2 end,GetPlayer=function(_,id) return players[id] end,GetConnectionState=function(_,id) return connected[id] and 2 or 3 end,SetCameraTarget=noop}
+local connected, cameras = {[7]=true,[13]=true}, {}
+PlayerResource = {IsValidPlayerID=function(_,id) return players[id] ~= nil end,GetTeam=function(_,id) return id==7 and 8 or 2 end,GetPlayer=function(_,id) return players[id] end,GetConnectionState=function(_,id) return connected[id] and 2 or 3 end,SetCameraTarget=function(_,id,target) cameras[id]=target end}
+PlayerResource.GetSelectedHeroEntity=noop
 CustomGameEventManager = {RegisterListener=function(_,name,event) listeners[name]=event end,Send_ServerToPlayer=function(_,who,_,data) private[who:GetPlayerID()]=data end}
 CustomNetTables = {SetTableValue=function(_,_,key,data) tables[key]=data end}
 Entities = {FindByName=function(_,_,name)
@@ -104,8 +105,11 @@ listeners.og_command(999,{PlayerID=7,kind='pick',key='axe',seq=1})
 assert(private[7].hero=='')
 listeners.og_command(171,{PlayerID=13,kind='pick',key='sven',seq=1})
 assert(private[7].hero=='sven' and private[13].hero=='')
+local preview = cameras[7]
+assert(preview and preview.model=='models/heroes/sven/sven.vmdl','a confirmed pick immediately shows the selected hero in the lobby')
 now=26;think()
 assert(tables.state.phase=='prepare' and private[7].gold==10)
+assert(cameras[7]==preview and not preview.removed,'the same preview persists through preparation')
 local rev=private[7].rev
 now=27;listeners.og_command(171,{PlayerID=13,kind='buy',seq=2,slot=1,rev=rev,price=0})
 assert(private[7].gold<10 and private[13].gold==10)
@@ -114,6 +118,8 @@ now=28;listeners.og_command(171,{kind='buy',seq=2,slot=1,rev=rev})
 assert(private[7].gold==paid and private[7].accepted==0)
 connected[7]=false;now=29;think();assert(tables.state.players[5].connected==0)
 connected[7]=true;now=32;think();assert(tables.state.players[5].connected==1 and private[7].gold==paid)
+now=62;think()
+assert(tables.state.phase=='battle' and preview.removed and cameras[7]~=preview,'battle camera frees the preview and targets the arena')
 for i=1,10000 do now=now+0.25; if not think() then break end end
 assert(winner and tables.state.phase=='finished' and spawned>16 and spawned==removed and peak<=32, string.format('winner=%s phase=%s round=%d spawned=%d removed=%d peak=%d',tostring(winner),tables.state.phase,tables.state.round,spawned,removed,peak))
 local Combat=require('og.combat').Combat

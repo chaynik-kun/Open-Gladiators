@@ -94,6 +94,8 @@ function ogRender(): void {
     if (self?.hero) ogPortrait(portrait,self.hero,'OgSelfPortrait');
     const players = state?.players ?? {};
     const seat = self ? players[self.id+1] : undefined;
+    ogLabel('#OgPrompt',phase === 'selection' ? ogText(self?.hero ? 'picked_prompt' : 'pick_prompt') :
+        phase === 'prepare' && seat && seat.hp > 0 ? ogText('shop_prompt') : '');
     ogLabel('#OgStatus',phase === 'finished' ? `${ogText('winner')}: ${ogName(state?.winner ?? -1)}` : seat && seat.hp <= 0 ? ogText('eliminated') : self && self.accepted === 0 ? ogText('rejected') : '');
     if (phase === 'selection' && self && ogCatalogue) {
         Object.keys(ogCatalogue.heroes).forEach(i=>ogChoice(offers,ogCatalogue!.heroes[Number(i)]));
