@@ -10,7 +10,7 @@ const subscriptions = new Map();
 const sent = [];
 const hiddenUi = [];
 let tableListener;
-const $ = Object.assign(byId, { Msg(){}, Localize: token => token, CreatePanel: (kind, parent, id) => {const panel = byId(id || Symbol(kind)); parent.children.push(panel);return panel;}, Schedule(){}});
+const $ = Object.assign(byId, { Msg(){}, Localize: token => token === '#DOTA_Tooltip_ability_sven_storm_bolt' ? 'Storm Hammer' : token, CreatePanel: (kind, parent, id) => {const panel = byId(id || Symbol(kind)); parent.children.push(panel);return panel;}, Schedule(){}});
 runInNewContext(readFileSync('content/panorama/scripts/custom_game/hud.js','utf8'), {
     $, Game:{GetGameTime:()=>100}, GameEvents:{Subscribe:(name,fn)=>subscriptions.set(name,fn),SendCustomGameEventToServer:(name,data)=>sent.push({name,data})},
     CustomNetTables:{GetTableValue:()=>null,SubscribeNetTableListener:(_,fn)=>{tableListener=fn;}},
@@ -37,4 +37,11 @@ assert.equal(byId('#OgOffers').children[0],currentOffer,'unchanged periodic snap
 subscriptions.get('og_private')({...reconnectSnapshot,seq:5,rev:9,gold:5,offers:{}});
 assert.equal(byId('#OgOffers').children.length,0);
 assert.match(byId('#OgGold').text, /5/);
+const hammer = {key:'sven_storm_bolt',price:5,rarity:2,school:'stone',kind:'skill',effect:'native',value:0,cooldown:0,mana:0,range:0};
+subscriptions.get('og_private')({...reconnectSnapshot,seq:5,rev:10,offers:{2:hammer},build:{sven_storm_bolt:1}});
+const nativeCard = byId('#OgOffers').children[0];
+assert.ok(nativeCard.children.some(node=>node.text === 'Storm Hammer'));
+assert.ok(nativeCard.children.some(node=>node.image === 'file://{images}/spellicons/sven_storm_bolt.png'));
+assert.ok(nativeCard.children.some(node=>node.text === 'Level 1'));
+assert.ok(nativeCard.children.every(node=>node.text !== 'Native 0'));
 console.log('PASS: Panorama preserves sparse slots, uses server revisions, retains identical views and reflects confirmed purchases');

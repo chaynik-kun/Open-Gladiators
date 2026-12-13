@@ -1,6 +1,6 @@
 export type School = 'ember' | 'tide' | 'storm' | 'stone';
 export const schools: School[] = ['ember', 'tide', 'storm', 'stone'];
-export type Effect = 'strike' | 'burst' | 'mend' | 'guard' | 'interrupt' | 'drain' | 'pace' | 'vigor' | 'fury' | 'summon';
+export type Effect = 'strike' | 'burst' | 'mend' | 'guard' | 'interrupt' | 'drain' | 'pace' | 'vigor' | 'fury' | 'summon' | 'native';
 export interface Card {
     id: string;
     school: School;
@@ -36,6 +36,9 @@ export const cards: Card[] = [
     {id:'shard',school:'stone',rarity:2,kind:'skill',effect:'strike',price:5,value:123,cooldown:6,mana:36,range:540},
     {id:'sentinel',school:'stone',rarity:2,kind:'skill',effect:'summon',price:5,value:220,cooldown:11,mana:45,range:0},
     {id:'mistling',school:'tide',rarity:3,kind:'artifact',effect:'summon',price:7,value:340,cooldown:12,mana:55,range:0},
+    {id:'sven_storm_bolt',school:'stone',rarity:2,kind:'skill',effect:'native',price:5,value:0,cooldown:0,mana:0,range:0},
+    {id:'zuus_lightning_bolt',school:'storm',rarity:2,kind:'skill',effect:'native',price:5,value:0,cooldown:0,mana:0,range:0},
+    {id:'vengefulspirit_magic_missile',school:'ember',rarity:1,kind:'skill',effect:'native',price:3,value:0,cooldown:0,mana:0,range:0},
 ];
 export interface Gladiator { id: string; hp: number; attack: number; speed: number; range: number; school: School }
 export const heroes: Gladiator[] = [

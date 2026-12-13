@@ -53,14 +53,23 @@ function ogImage(parent: Panel,path: string,style: string): void {
 function ogPortrait(parent: Panel,hero: string,style: string): void {
     if (/^[a-z_]+$/.test(hero)) ogImage(parent,`heroes/icons/npc_dota_hero_${hero}`,style);
 }
+function ogCardName(c: OgCard): string {
+    if (c.effect === 'native') {
+        const token = '#DOTA_Tooltip_ability_'+c.key;
+        const localized = $.Localize(token);
+        if (localized !== token) return localized;
+    }
+    return ogText(c.key);
+}
 function ogCard(parent: Panel,c: OgCard,slot: number,level: number): void {
     const card = $.CreatePanel('Button',parent,'');
     card.AddClass('OgCard');
     card.AddClass(`school-${c.school}`);
-    if (ogIcons[c.school]) ogImage(card,`spellicons/${ogIcons[c.school]}`,'OgCardIcon');
-    ogChild(card,ogText(c.key),'OgCardName');
+    const icon=c.effect === 'native' ? c.key : ogIcons[c.school];
+    if (icon) ogImage(card,`spellicons/${icon}`,'OgCardIcon');
+    ogChild(card,ogCardName(c),'OgCardName');
     ogChild(card,`${ogText(c.school)} · ${ogText('rarity_'+c.rarity)}`,'OgCardMeta');
-    ogChild(card,`${ogText(c.effect)} ${c.value}` + (c.cooldown ? ` · ${c.mana} MP · ${c.cooldown}s` : ''),'OgCardDetail');
+    ogChild(card,c.effect === 'native' ? ogText(c.key+'_effect') : `${ogText(c.effect)} ${c.value}` + (c.cooldown ? ` · ${c.mana} MP · ${c.cooldown}s` : ''),'OgCardDetail');
     if (level > 0) ogChild(card,`${ogText('level')} ${level}`,'OgCardMeta');
     ogChild(card,`${c.price} ${ogText('gold')}`,'OgPrice');
     card.SetPanelEvent('onactivate',()=>ogSend('buy',undefined,slot));
@@ -114,7 +123,7 @@ function ogRender(): void {
     Object.keys(self?.build ?? {}).forEach(key=>{
         const rank=self!.build[key];
         const c=ogCatalogue?.cards?.[key];
-        const label=`${ogText(key)} · ${ogText('level')} ${rank}`;
+        const label=`${c ? ogCardName(c) : ogText(key)} · ${ogText('level')} ${rank}`;
         if (phase === 'prepare' && seat && seat.hp > 0) ogButton(build,`${label}  /  ${ogText('sell')} ${c ? Math.floor(c.price/2) : ''}`,()=>ogSend('sell',key));
         else ogChild(build,label);
     });

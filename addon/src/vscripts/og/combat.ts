@@ -23,6 +23,8 @@ interface Actor {
     readonly strength: number;
     readonly spawn: Vector;
     readonly cooldowns: Record<string,number>;
+    readonly native: CDOTABaseAbility[];
+    castLockUntil: number;
     nextOrder: number;
     guardUntil: number;
     guard: number;
@@ -38,6 +40,7 @@ export class Combat {
         heroes.forEach(h => PrecacheResource('model',model(h.id),context));
         pveOpponents.forEach(p=>PrecacheResource('model',p.model,context));
         PrecacheResource('particle','particles/base_attacks/ranged_tower_bad.vpcf',context);
+        for (const owner of ['sven','zuus','vengefulspirit']) PrecacheUnitByNameSync(`npc_dota_hero_${owner}`,context);
     }
 
     public static validateMap(): boolean {
@@ -77,8 +80,22 @@ export class Combat {
         unit.SetBaseDamageMin(attack);
         unit.SetBaseDamageMax(attack);
         unit.SetBaseMoveSpeed(speed);
+        const native: CDOTABaseAbility[] = [];
+        const baseMana = unit.GetMaxMana();
+        let maxMana = baseMana;
+        for (const c of cards) {
+            const level = seat?.build[c.id] ?? 0;
+            if (c.effect !== 'native' || level <= 0) continue;
+            const ability = unit.AddAbility(c.id);
+            if (ability !== undefined && !ability.IsNull()) {
+                ability.SetLevel(level);
+                maxMana = Math.max(maxMana,ability.GetManaCost(level-1));
+                native.push(ability);
+            }
+        }
+        if (maxMana > baseMana) unit.SetMaxMana(maxMana);
         unit.SetMana(unit.GetMaxMana());
-        return {unit,seat,pve,strength,spawn:at,cooldowns:{},nextOrder:0,guardUntil:0,guard:0};
+        return {unit,seat,pve,strength,spawn:at,cooldowns:{},native,castLockUntil:0,nextOrder:0,guardUntil:0,guard:0};
     }
 
     public begin(duels: Duel[], seat: (id: number) => Seat | undefined, round: number): boolean {
@@ -197,6 +214,15 @@ export class Combat {
         const to = b.GetAbsOrigin();
         const distance = distance2D(from,to);
         if (source.pve?.style === 'boss' && this.turnBoss(source,target,now,distance)) return;
+        if (now < source.castLockUntil || source.native.some(ability=>ability.IsInAbilityPhase())) return;
+        if (source.native.length > 0 && !a.IsSilenced()) {
+            for (const ability of source.native) {
+                if (!ability.IsFullyCastable() || distance > ability.GetEffectiveCastRange(from,b)) continue;
+                a.CastAbilityOnTarget(b,ability,-1);
+                source.castLockUntil = now+Math.max(0.75,ability.GetCastPoint()+0.5);
+                return;
+            }
+        }
         if (now >= source.nextOrder) {
             let retreat: Vector | undefined;
             if (source.pve?.style === 'skirmisher' && distance > 0 && distance < 240) {

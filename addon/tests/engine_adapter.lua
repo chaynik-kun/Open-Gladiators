@@ -31,7 +31,9 @@ FindClearSpaceForUnit=noop
 UTIL_Remove=function(target) assert(not target.removed);target.removed=true;removed=removed+1 end
 local precached = {}
 PrecacheResource=function(kind,path) if kind=='model' then precached[path]=true end end
+PrecacheUnitByNameSync=noop
 local spells, lastDamage = 0, nil
+local nativeOrders = {}
 local units = {}
 ApplyDamage=function(data) local t=data.victim;lastDamage=data;spells=spells+1;t.hp=math.max(0,t.hp-data.damage);return data.damage end
 CreateUnitByName=function(name,at,_,_,_,team)
@@ -44,10 +46,29 @@ CreateUnitByName=function(name,at,_,_,_,team)
     unit.GetTeamNumber=function() return team end
     unit.GetHealthPercent=function(u) return u.hp*100/u.max end
     unit.GetMana=function(u) return u.mana end
-    unit.GetMaxMana=function() return 100 end
+    unit.GetMaxMana=function(u) return rawget(u,'maxMana') or 100 end
+    unit.SetMaxMana=function(u,m) u.maxMana=m end
     unit.IsAlive=function(u) return u.hp>0 end
     unit.IsNull=function(u) return u.removed end
     unit.IsStunned=function(u) return u.stunned end
+    unit.IsSilenced=function(u) return u.silenced == true end
+    unit.AddAbility=function(u,name)
+        local ability={name=name,level=0,busy=false,ready=true}
+        ability.SetLevel=function(a,l) a.level=l end
+        ability.IsNull=function() return false end
+        ability.IsInAbilityPhase=function(a) return a.busy end
+        ability.IsFullyCastable=function(a) return a.ready end
+        ability.GetEffectiveCastRange=function() return 600 end
+        ability.GetCastPoint=function() return 0.3 end
+        ability.GetManaCost=function(_,level) assert(level==ability.level-1);return 135 end
+        u.nativeAbility=ability
+        return ability
+    end
+    unit.CastAbilityOnTarget=function(u,t,a)
+        nativeOrders[#nativeOrders+1]={caster=u,target=t,ability=a}
+        a.ready=false
+        a.busy=true
+    end
     unit.GetPhysicalArmorBaseValue=function(u) return u.armor end
     unit.SetPhysicalArmorBaseValue=function(u,armor) u.armor=armor end
     unit.SetMana=function(u,m) u.mana=m end
@@ -93,6 +114,32 @@ local empty={[0]={hero='sven',build={}},[1]={hero='lina',build={}}}
 assert(probe:begin({{id=1,a=0,b=1,done=false}},function(_,id) return empty[id] end,1))
 probe:step(0.25,false,noop)
 assert(spawned-before==2 and spells==spellCount, 'participants without owned cards must not cast or summon')
+probe:clear()
+local nativeSeats={[0]={hero='sven',build={sven_storm_bolt=2}},[1]={hero='lina',build={}}}
+local first, oldOrders = spawned+1, #nativeOrders
+assert(probe:begin({{id=1,a=0,b=1,done=false}},function(_,id) return nativeSeats[id] end,1))
+local caster, victim = units[first], units[first+1]
+assert(rawget(caster,'nativeAbility') and caster.nativeAbility.name=='sven_storm_bolt' and caster.nativeAbility.level==2,'owned card grants the real engine ability at its purchased rank')
+assert(caster:GetMana() >= 135,'the gladiator mana pool must cover the native cost at its purchased rank')
+caster.silenced=true
+probe:step(0.25,false,noop)
+assert(#nativeOrders==oldOrders,'silenced gladiators cannot order a native cast')
+caster.silenced=false
+local initialPosition=victim.pos
+victim.pos=Vector(caster.pos.x+601,caster.pos.y,caster.pos.z)
+probe:step(0.375,false,noop)
+assert(#nativeOrders==oldOrders,'AI respects the live cast range')
+victim.pos=initialPosition
+local attacks=caster.attacks
+local damage=spells
+probe:step(0.5,false,noop)
+assert(#nativeOrders==oldOrders+1 and nativeOrders[#nativeOrders].target==victim,'native auto-cast targets the opposing duelist')
+assert(spells==damage and caster.attacks==attacks,'native abilities must not apply simulated damage or issue a competing attack')
+probe:step(2,false,noop)
+assert(#nativeOrders==oldOrders+1 and caster.attacks==attacks,'attack AI must not interrupt a native wind-up')
+caster.nativeAbility.busy=false
+probe:step(5,false,noop)
+assert(#nativeOrders==oldOrders+1 and caster.attacks>attacks,'native cooldown blocks repeat cast but not regular attacks')
 probe:clear()
 before=spawned
 spellCount=spells
