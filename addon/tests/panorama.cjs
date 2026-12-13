@@ -9,12 +9,13 @@ const byId = id => {
 const subscriptions = new Map();
 const sent = [];
 const hiddenUi = [];
+const cameraDistances = [];
 let tableListener;
 const $ = Object.assign(byId, { Msg(){}, Localize: token => token === '#DOTA_Tooltip_ability_sven_storm_bolt' ? 'Storm Hammer' : token, CreatePanel: (kind, parent, id) => {const panel = byId(id || Symbol(kind)); parent.children.push(panel);return panel;}, Schedule(){}});
 runInNewContext(readFileSync('content/panorama/scripts/custom_game/hud.js','utf8'), {
     $, Game:{GetGameTime:()=>100}, GameEvents:{Subscribe:(name,fn)=>subscriptions.set(name,fn),SendCustomGameEventToServer:(name,data)=>sent.push({name,data})},
     CustomNetTables:{GetTableValue:()=>null,SubscribeNetTableListener:(_,fn)=>{tableListener=fn;}},
-    GameUI:{SetDefaultUIEnabled:(element, visible)=>{assert.equal(typeof element,'number');if (!visible) hiddenUi.push(element);}},
+    GameUI:{SetCameraDistance:distance=>cameraDistances.push(distance),SetCameraPitchMin(){},SetCameraPitchMax(){},SetCameraLookAtPositionHeightOffset(){},SetDefaultUIEnabled:(element, visible)=>{assert.equal(typeof element,'number');if (!visible) hiddenUi.push(element);}},
     DotaDefaultUIElement_t:{DOTA_DEFAULT_UI_TOP_BAR:29,DOTA_DEFAULT_UI_ACTION_PANEL:3,DOTA_DEFAULT_UI_ACTION_MINIMAP:4,DOTA_DEFAULT_UI_INVENTORY_PANEL:5,DOTA_DEFAULT_UI_INVENTORY_GOLD:11,DOTA_DEFAULT_UI_INVENTORY_SHOP:6,DOTA_DEFAULT_UI_INVENTORY_QUICKBUY:8,DOTA_DEFAULT_UI_QUICK_STATS:25}
 });
 assert.ok(hiddenUi.includes(29) && hiddenUi.includes(11), 'replaced native scoreboard and gold do not compete with custom HUD');
@@ -45,4 +46,8 @@ assert.ok(nativeCard.children.some(node=>node.text === 'Storm Hammer'));
 assert.ok(nativeCard.children.some(node=>node.image === 'file://{images}/spellicons/sven_storm_bolt.png'));
 assert.ok(nativeCard.children.some(node=>node.text === 'Level 1'));
 assert.ok(nativeCard.children.every(node=>node.text !== 'Native 0'));
+const preparationDistance=cameraDistances.at(-1);
+assert.ok(preparationDistance < 1000,'preparation uses a close camera');
+tableListener('og_match','state',{phase:'battle',round:2,ends:120,winner:-1,players:{}});
+assert.ok(cameraDistances.at(-1)>preparationDistance && cameraDistances.at(-1)<1200,'battle frames both fighters without returning to the default zoom');
 console.log('PASS: Panorama preserves sparse slots, uses server revisions, retains identical views and reflects confirmed purchases');

@@ -53,13 +53,22 @@ class ArenaMapTests(unittest.TestCase):
         self.assertEqual(len(lights), 1)
         self.assertGreater(float(lights[0]['lightscale']), 0)
 
+    def test_colosseum_props_do_not_create_colliders(self):
+        props = [p for _,p in entities(SOURCE.read_text()) if p['classname'] == 'prop_dynamic']
+        self.assertEqual(len([p for p in props if 'colosseum_column' in p['model']]), 54)
+        self.assertEqual(len([p for p in props if 'banner' in p['model']]), 18)
+        self.assertTrue(all(p['solid'] == '0' for p in props))
+        floors = [mesh for mesh in re.findall(r'^\t\t\t"CMapMesh"\s*\{(.*?)^\t\t\t\}', SOURCE.read_text(), re.M | re.S) if 'bad_stonefloor001.vmat' in mesh]
+        self.assertEqual(len(floors), 9)
+        self.assertTrue(all('"physicsType" "string" "none"' in floor for floor in floors))
+
     def test_only_platform_top_faces_use_the_walkable_material(self):
         source = SOURCE.read_text()
         meshes = re.findall(r'^\t\t\t"CMapMesh"\s*\{(.*?)^\t\t\t\}', source, re.M | re.S)
         floor_count = 0
         for mesh in meshes:
             materials = re.findall(r'"([^"]*\.vmat)"', mesh)
-            self.assertEqual(materials[0], 'materials/dev/dev_measuregeneric01b.vmat')
+
             mat_ids = re.search(r'"semanticName" "string" "materialindex".*?"data" "int_array" \[([^\]]*)\]',
                                 mesh, re.S)[1]
             applied = [materials[int(i)] for i in re.findall(r'"(\d+)"', mat_ids)]
@@ -78,7 +87,7 @@ class ArenaMapTests(unittest.TestCase):
     def test_platforms_are_enclosed_closed_meshes_with_disjoint_footprints(self):
         source = SOURCE.read_text()
         meshes = re.findall(r'^\t\t\t"CMapMesh"\s*\{(.*?)^\t\t\t\}', source, re.M | re.S)
-        self.assertEqual(len(meshes), 45, 'Eight arenas and one lobby, five meshes each')
+        self.assertEqual(len(meshes), 90, 'Eight arenas and one lobby with structural and decorative meshes')
         bounds = set()
         for mesh in meshes:
             def array(key, kind):
@@ -127,7 +136,7 @@ class ArenaMapTests(unittest.TestCase):
                              ((X, y-64, 64), (X+64, Y+64, 352)),
                              ((x, y-64, 64), (X, y, 160)),
                              ((x, Y, 64), (X, Y+64, 352))))
-        self.assertEqual(bounds, expected)
+        self.assertTrue(expected <= bounds, f'Missing structural bounds: {expected-bounds}')
         for i, (x, y, X, Y) in enumerate(regions):
             for ox, oy, oX, oY in regions[i+1:]:
                 self.assertTrue(X+128 < ox or oX+128 < x or Y+128 < oy or oY+128 < y)

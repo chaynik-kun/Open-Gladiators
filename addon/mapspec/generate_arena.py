@@ -9,6 +9,10 @@ SPEC = Path(__file__).with_name('arena.json')
 HEADER = '<!-- dmx encoding keyvalues2 1 format vmap 29 -->'
 WALKABLE = 'materials/dev/reflectivity_50.vmat'
 WALL = 'materials/dev/dev_measuregeneric01b.vmat'
+STONE = 'materials/models/props_stone/colosseum_wall/wall_stones001.vmat'
+STONE_TILE = 'materials/models/props_garden/bad_stonefloor001.vmat'
+
+COLUMN = 'models/props_stone/column/colosseum_column001.vmdl'
 
 
 def quote(value):
@@ -77,7 +81,7 @@ class Map:
         return self.element('CDmePolygonMeshDataArray', ('size', 'int', size),
                             ('streams', 'element_array', data))
 
-    def box(self, lo, hi, walkable=False):
+    def box(self, lo, hi, walkable=False, material=WALL, physics='default', origin=(0, 0, 0), yaw=0):
         x, y, z = lo
         X, Y, Z = hi
         vertices = [(x,y,z), (X,y,z), (X,Y,z), (x,Y,z), (x,y,Z), (X,y,Z), (X,Y,Z), (x,Y,Z)]
@@ -114,7 +118,7 @@ class Map:
                             ('edgeDataIndices', 'int_array', (i // 2 for i in range(24))),
                             ('edgeVertexDataIndices', 'int_array', range(24)), ('faceEdgeIndices', 'int_array', face_edges),
                             ('faceDataIndices', 'int_array', range(6)),
-                            ('materials', 'string_array', (WALL, WALKABLE) if walkable else (WALL,)),
+                            ('materials', 'string_array', (material, WALKABLE) if walkable else (material,)),
                             ('vertexData', 'element', self.stream_set(8, ('position', 'vector3', 3, vertices))),
                             ('edgeData', 'element', self.stream_set(12, ('flags', 'int', 3, [0] * 12))),
                             ('faceVertexData', 'element', self.stream_set(24,
@@ -129,15 +133,42 @@ class Map:
                                 ('textureAxisV', 'vector4', 0, [(*v, 0) for v in v_axes]))),
                             ('subdivisionData', 'element', self.element('CDmePolygonMeshSubdivisionData',
                                 ('subdivisionLevels', 'int_array', [0] * 8), ('streams', 'element_array', ()))))
-        return self.node('CMapMesh', [('meshData', 'element', mesh), ('physicsType', 'string', 'default'),
+        return self.node('CMapMesh', [('meshData', 'element', mesh), ('physicsType', 'string', physics),
                                      ('bakelighting', 'bool', 1), ('renderAmt', 'int', 255),
-                                     ('tintColor', 'color', (255, 255, 255, 255))])
+                                     ('tintColor', 'color', (255, 255, 255, 255))], origin, (0, yaw, 0))
 
     def platform(self, bounds):
         x, y, X, Y = bounds
         return [self.box((x,y,64), (X,Y,96), walkable=True),
-                self.box((x-64,y-64,64), (x,Y+64,352)), self.box((X,y-64,64), (X+64,Y+64,352)),
-                self.box((x,y-64,64), (X,y,160)), self.box((x,Y,64), (X,Y+64,352))]
+                self.box((x-64,y-64,64), (x,Y+64,352), material=STONE), self.box((X,y-64,64), (X+64,Y+64,352), material=STONE),
+                self.box((x,y-64,64), (X,y,160), material=STONE), self.box((x,Y,64), (X,Y+64,352), material=STONE)]
+
+    def colosseum(self, bounds):
+        x, y, X, Y = bounds
+        cx, cy = (x+X)//2, (y+Y)//2
+
+        def prop(model, position, yaw=0):
+            return self.entity('prop_dynamic', position, (0, yaw, 0), model=model, solid=0)
+
+        detail = [self.box((x,y,96), (X,Y,98), material=STONE_TILE, physics='none')]
+        for n in range(3):
+            detail.append(self.box((x-125+n*25,Y+64+n*85,64),
+                                   (X+125-n*25,Y+149+n*85,247+n*65), material=STONE))
+        for px in (x+175,cx-290,cx+290,X-175):
+            detail.append(prop(COLUMN,(px,Y+105,249)))
+        for px in (x-38,X+38):
+            detail.append(prop('models/props_stone/column/colosseum_column003.vmdl',(px,y-38,160)))
+        for px in (cx-465,cx+465):
+            detail.append(prop('models/props/creep_banners/creep_banner_dire.vmdl',(px,Y+31,352),180))
+        for px in (cx-650,cx+650):
+            detail.append(prop('models/props_structures/classical_statue001.vmdl',(px,Y+240,380),-90))
+        for px in (cx-775,cx+775):
+            detail.append(prop('models/props_structures/bad_column_torch.vmdl',(px,Y-14,96),-90))
+            detail.append(self.entity('info_particle_system',(px,Y-14,264),
+                                      effect_name='particles/world_environmental_fx/fire_torch.vpcf',start_active=1))
+        detail.append(self.box((cx-127,Y+90,96), (cx+127,Y+285,413), material=STONE))
+        detail.append(prop('models/props_structures/crystal001.vmdl',(cx,Y+178,428)))
+        return detail
 
 
 def generate(spec):
@@ -147,6 +178,7 @@ def generate(spec):
     regions = [a['bounds'] for a in spec['arenas']] + [lobby_bounds]
     markers = [spec['lobby']] + [a[side] for a in spec['arenas'] for side in ('a', 'b')]
     children = [mesh for bounds in regions for mesh in doc.platform(bounds)]
+    children.extend(node for bounds in regions for node in doc.colosseum(bounds))
     children.extend(doc.entity('info_target', **marker) for marker in markers)
     children.append(doc.entity('ent_dota_game_events'))
     slots = [(-576, -320), (-192, -320), (192, -320), (576, -320),

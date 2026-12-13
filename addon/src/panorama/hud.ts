@@ -5,6 +5,7 @@ let ogHistory: OgHistory | undefined;
 let ogSequence = 0;
 let ogShowHistory = false;
 let ogFilter = 'all';
+let ogCameraDistance = 0;
 
 function ogText(key: string): string {
     const token = '#og_' + key;
@@ -78,6 +79,14 @@ function ogRender(): void {
     const state=ogState;
     const self=ogPrivate;
     const phase=state?.phase ?? 'lobby';
+    const distance = phase === 'battle' ? 1075 : phase === 'selection' || phase === 'prepare' ? 870 : 1200;
+    if (ogCameraDistance !== distance) {
+        GameUI.SetCameraDistance(distance);
+        GameUI.SetCameraPitchMin(48);
+        GameUI.SetCameraPitchMax(48);
+        GameUI.SetCameraLookAtPositionHeightOffset(96);
+        ogCameraDistance = distance;
+    }
     const round=state?.round ?? 0;
     ogLabel('#OgPhase',ogText(phase));
     ogLabel('#OgRound',round ? `${ogText('round')} ${round}` : 'Open Gladiators');

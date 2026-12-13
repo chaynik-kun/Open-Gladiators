@@ -175,7 +175,7 @@ export class GameMode {
         const lobby=Entities.FindByName(undefined,'og_lobby');
         const center=lobby?.GetAbsOrigin();
         const unit=center && p.hero !== '' && p.hp > 0
-            ? Combat.lobbyPreview(p.hero,Vector(center.x+(p.id%4-1.5)*375,center.y+(p.id<4 ? -240 : 240),center.z),teams[p.id])
+            ? Combat.lobbyPreview(p.hero,Vector(center.x+(p.id%4-1.5)*155,center.y+(p.id<4 ? 35 : 245),center.z),teams[p.id])
             : undefined;
         this.previews[p.id]=unit !== undefined ? {hero:p.hero,unit} : undefined;
         PlayerResource.SetCameraTarget(id,unit ?? PlayerResource.GetSelectedHeroEntity(id));
