@@ -117,6 +117,17 @@ connected[7]=true;now=32;think();assert(tables.state.players[5].connected==1 and
 for i=1,10000 do now=now+0.25; if not think() then break end end
 assert(winner and tables.state.phase=='finished' and spawned>16 and spawned==removed and peak<=32, string.format('winner=%s phase=%s round=%d spawned=%d removed=%d peak=%d',tostring(winner),tables.state.phase,tables.state.round,spawned,removed,peak))
 local Combat=require('og.combat').Combat
+local catalog=require('og.catalog')
+local supportedOwners={}
+for _,entry in ipairs(catalog.cards) do
+    if entry.effect=='native' then
+        local spell=assert(catalog.stockSpells[entry.id],'missing cast metadata: '..entry.id)
+        supportedOwners[spell.owner]=true
+    end
+end
+for _,hero in ipairs(catalog.heroes) do
+    assert(supportedOwners[hero.id],'missing native shop card for '..hero.id)
+end
 local probe=require('lualib_bundle').__TS__New(Combat)
 local before=spawned
 local spellCount=spells
