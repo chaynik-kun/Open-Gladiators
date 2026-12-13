@@ -43,6 +43,10 @@ class ArenaMapTests(unittest.TestCase):
             self.assertTrue(-896 < x < 896 and 3644 < y < 4956 and z == 128)
             self.assertNotEqual((x, y, z), tuple(SPEC['lobby']['origin']))
 
+    def test_map_provides_required_game_events(self):
+        classes = [props['classname'] for _, props in entities(SOURCE.read_text())]
+        self.assertEqual(classes.count('ent_dota_game_events'), 1)
+
     def test_map_provides_dota_global_light(self):
         lights = [props for _, props in entities(SOURCE.read_text())
                   if props['classname'] == 'env_global_light']

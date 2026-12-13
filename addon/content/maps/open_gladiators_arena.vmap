@@ -1,17 +1,17 @@
 <!-- dmx encoding keyvalues2 1 format vmap 29 -->
 "CMapRootElement"
 {
-	"id" "elementid" "00000000-0000-0000-0000-000000000361"
+	"id" "elementid" "00000000-0000-0000-0000-000000000366"
 	"isprefab" "bool" "0"
 	"editorversion" "int" "400"
 	"editorbuild" "int" "8600"
 	"world" "CMapWorld"
 	{
-		"id" "elementid" "00000000-0000-0000-0000-000000000360"
+		"id" "elementid" "00000000-0000-0000-0000-000000000362"
 		"origin" "vector3" "0 0 0"
 		"angles" "qangle" "0 0 0"
 		"scales" "vector3" "1 1 1"
-		"nodeID" "int" "72"
+		"nodeID" "int" "73"
 		"children" "element_array"
 		[
 			"CMapMesh"
@@ -8997,8 +8997,8 @@
 			"CMapEntity"
 			{
 				"id" "elementid" "00000000-0000-0000-0000-00000000034e"
-				"origin" "vector3" "-576 3980 128"
-				"angles" "qangle" "0 90 0"
+				"origin" "vector3" "0 0 0"
+				"angles" "qangle" "0 0 0"
 				"scales" "vector3" "1 1 1"
 				"nodeID" "int" "63"
 				"children" "element_array"
@@ -9007,6 +9007,25 @@
 				"entity_properties" "EditGameClassProps"
 				{
 					"id" "elementid" "00000000-0000-0000-0000-00000000034d"
+					"classname" "string" "ent_dota_game_events"
+				}
+				"connectionsData" "element_array"
+				[
+				]
+			},
+			"CMapEntity"
+			{
+				"id" "elementid" "00000000-0000-0000-0000-000000000350"
+				"origin" "vector3" "-576 3980 128"
+				"angles" "qangle" "0 90 0"
+				"scales" "vector3" "1 1 1"
+				"nodeID" "int" "64"
+				"children" "element_array"
+				[
+				]
+				"entity_properties" "EditGameClassProps"
+				{
+					"id" "elementid" "00000000-0000-0000-0000-00000000034f"
 					"classname" "string" "info_player_start_dota"
 					"teamnumber" "string" "2"
 					"team_slot" "string" "0"
@@ -9018,17 +9037,17 @@
 			},
 			"CMapEntity"
 			{
-				"id" "elementid" "00000000-0000-0000-0000-000000000350"
+				"id" "elementid" "00000000-0000-0000-0000-000000000352"
 				"origin" "vector3" "-192 3980 128"
 				"angles" "qangle" "0 90 0"
 				"scales" "vector3" "1 1 1"
-				"nodeID" "int" "64"
+				"nodeID" "int" "65"
 				"children" "element_array"
 				[
 				]
 				"entity_properties" "EditGameClassProps"
 				{
-					"id" "elementid" "00000000-0000-0000-0000-00000000034f"
+					"id" "elementid" "00000000-0000-0000-0000-000000000351"
 					"classname" "string" "info_player_start_dota"
 					"teamnumber" "string" "3"
 					"team_slot" "string" "0"
@@ -9040,17 +9059,17 @@
 			},
 			"CMapEntity"
 			{
-				"id" "elementid" "00000000-0000-0000-0000-000000000352"
+				"id" "elementid" "00000000-0000-0000-0000-000000000354"
 				"origin" "vector3" "192 3980 128"
 				"angles" "qangle" "0 90 0"
 				"scales" "vector3" "1 1 1"
-				"nodeID" "int" "65"
+				"nodeID" "int" "66"
 				"children" "element_array"
 				[
 				]
 				"entity_properties" "EditGameClassProps"
 				{
-					"id" "elementid" "00000000-0000-0000-0000-000000000351"
+					"id" "elementid" "00000000-0000-0000-0000-000000000353"
 					"classname" "string" "info_player_start_dota"
 					"teamnumber" "string" "6"
 					"team_slot" "string" "0"
@@ -9062,17 +9081,17 @@
 			},
 			"CMapEntity"
 			{
-				"id" "elementid" "00000000-0000-0000-0000-000000000354"
+				"id" "elementid" "00000000-0000-0000-0000-000000000356"
 				"origin" "vector3" "576 3980 128"
 				"angles" "qangle" "0 90 0"
 				"scales" "vector3" "1 1 1"
-				"nodeID" "int" "66"
+				"nodeID" "int" "67"
 				"children" "element_array"
 				[
 				]
 				"entity_properties" "EditGameClassProps"
 				{
-					"id" "elementid" "00000000-0000-0000-0000-000000000353"
+					"id" "elementid" "00000000-0000-0000-0000-000000000355"
 					"classname" "string" "info_player_start_dota"
 					"teamnumber" "string" "7"
 					"team_slot" "string" "0"
@@ -9084,17 +9103,17 @@
 			},
 			"CMapEntity"
 			{
-				"id" "elementid" "00000000-0000-0000-0000-000000000356"
+				"id" "elementid" "00000000-0000-0000-0000-000000000358"
 				"origin" "vector3" "-576 4620 128"
 				"angles" "qangle" "0 270 0"
 				"scales" "vector3" "1 1 1"
-				"nodeID" "int" "67"
+				"nodeID" "int" "68"
 				"children" "element_array"
 				[
 				]
 				"entity_properties" "EditGameClassProps"
 				{
-					"id" "elementid" "00000000-0000-0000-0000-000000000355"
+					"id" "elementid" "00000000-0000-0000-0000-000000000357"
 					"classname" "string" "info_player_start_dota"
 					"teamnumber" "string" "8"
 					"team_slot" "string" "0"
@@ -9106,17 +9125,17 @@
 			},
 			"CMapEntity"
 			{
-				"id" "elementid" "00000000-0000-0000-0000-000000000358"
+				"id" "elementid" "00000000-0000-0000-0000-00000000035a"
 				"origin" "vector3" "-192 4620 128"
 				"angles" "qangle" "0 270 0"
 				"scales" "vector3" "1 1 1"
-				"nodeID" "int" "68"
+				"nodeID" "int" "69"
 				"children" "element_array"
 				[
 				]
 				"entity_properties" "EditGameClassProps"
 				{
-					"id" "elementid" "00000000-0000-0000-0000-000000000357"
+					"id" "elementid" "00000000-0000-0000-0000-000000000359"
 					"classname" "string" "info_player_start_dota"
 					"teamnumber" "string" "9"
 					"team_slot" "string" "0"
@@ -9128,17 +9147,17 @@
 			},
 			"CMapEntity"
 			{
-				"id" "elementid" "00000000-0000-0000-0000-00000000035a"
+				"id" "elementid" "00000000-0000-0000-0000-00000000035c"
 				"origin" "vector3" "192 4620 128"
 				"angles" "qangle" "0 270 0"
 				"scales" "vector3" "1 1 1"
-				"nodeID" "int" "69"
+				"nodeID" "int" "70"
 				"children" "element_array"
 				[
 				]
 				"entity_properties" "EditGameClassProps"
 				{
-					"id" "elementid" "00000000-0000-0000-0000-000000000359"
+					"id" "elementid" "00000000-0000-0000-0000-00000000035b"
 					"classname" "string" "info_player_start_dota"
 					"teamnumber" "string" "10"
 					"team_slot" "string" "0"
@@ -9150,17 +9169,17 @@
 			},
 			"CMapEntity"
 			{
-				"id" "elementid" "00000000-0000-0000-0000-00000000035c"
+				"id" "elementid" "00000000-0000-0000-0000-00000000035e"
 				"origin" "vector3" "576 4620 128"
 				"angles" "qangle" "0 270 0"
 				"scales" "vector3" "1 1 1"
-				"nodeID" "int" "70"
+				"nodeID" "int" "71"
 				"children" "element_array"
 				[
 				]
 				"entity_properties" "EditGameClassProps"
 				{
-					"id" "elementid" "00000000-0000-0000-0000-00000000035b"
+					"id" "elementid" "00000000-0000-0000-0000-00000000035d"
 					"classname" "string" "info_player_start_dota"
 					"teamnumber" "string" "11"
 					"team_slot" "string" "0"
@@ -9172,17 +9191,17 @@
 			},
 			"CMapEntity"
 			{
-				"id" "elementid" "00000000-0000-0000-0000-00000000035e"
+				"id" "elementid" "00000000-0000-0000-0000-000000000360"
 				"origin" "vector3" "0 4300 768"
 				"angles" "qangle" "45 20 180"
 				"scales" "vector3" "1 1 1"
-				"nodeID" "int" "71"
+				"nodeID" "int" "72"
 				"children" "element_array"
 				[
 				]
 				"entity_properties" "EditGameClassProps"
 				{
-					"id" "elementid" "00000000-0000-0000-0000-00000000035d"
+					"id" "elementid" "00000000-0000-0000-0000-00000000035f"
 					"classname" "string" "env_global_light"
 					"color" "string" "255 245 228"
 					"lightscale" "string" "1"
@@ -9197,7 +9216,7 @@
 		]
 		"entity_properties" "EditGameClassProps"
 		{
-			"id" "elementid" "00000000-0000-0000-0000-00000000035f"
+			"id" "elementid" "00000000-0000-0000-0000-000000000361"
 			"classname" "string" "worldspawn"
 		}
 		"connectionsData" "element_array"
@@ -9205,4 +9224,37 @@
 		]
 		"mapUsageType" "string" "standard"
 	}
+	"visbility" "CVisibilityMgr"
+	{
+		"id" "elementid" "00000000-0000-0000-0000-000000000363"
+		"origin" "vector3" "0 0 0"
+		"angles" "qangle" "0 0 0"
+		"scales" "vector3" "1 1 1"
+		"nodeID" "int" "74"
+		"children" "element_array"
+		[
+		]
+		"nodes" "element_array"
+		[
+		]
+		"hiddenFlags" "int_array" []
+	}
+	"rootSelectionSet" "CMapSelectionSet"
+	{
+		"id" "elementid" "00000000-0000-0000-0000-000000000364"
+		"children" "element_array"
+		[
+		]
+		"setType" "int" "0"
+		"selectionSetName" "string" ""
+	}
+	"mapVariables" "CMapVariableSet"
+	{
+		"id" "elementid" "00000000-0000-0000-0000-000000000365"
+		"variableNames" "string_array" []
+		"variableValues" "string_array" []
+	}
+	"m_ReferencedMeshSnapshots" "element_array"
+	[
+	]
 }

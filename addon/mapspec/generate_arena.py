@@ -148,6 +148,7 @@ def generate(spec):
     markers = [spec['lobby']] + [a[side] for a in spec['arenas'] for side in ('a', 'b')]
     children = [mesh for bounds in regions for mesh in doc.platform(bounds)]
     children.extend(doc.entity('info_target', **marker) for marker in markers)
+    children.append(doc.entity('ent_dota_game_events'))
     slots = [(-576, -320), (-192, -320), (192, -320), (576, -320),
              (-576, 320), (-192, 320), (192, 320), (576, 320)]
     for team, (dx, dy) in zip((2, 3, 6, 7, 8, 9, 10, 11), slots, strict=True):
@@ -158,7 +159,15 @@ def generate(spec):
                                ambientscale1=1, enableshadows=1))
     root = doc.element('CMapRootElement', ('isprefab', 'bool', 0),
                        ('editorversion', 'int', 400), ('editorbuild', 'int', 8600),
-                       ('world', 'element', doc.entity('worldspawn', children=children)))
+                       ('world', 'element', doc.entity('worldspawn', children=children)),
+                       ('visbility', 'element', doc.node('CVisibilityMgr', [
+                           ('nodes', 'element_array', ()), ('hiddenFlags', 'int_array', ())])),
+                       ('rootSelectionSet', 'element', doc.element('CMapSelectionSet',
+                           ('children', 'element_array', ()), ('setType', 'int', 0),
+                           ('selectionSetName', 'string', ''))),
+                       ('mapVariables', 'element', doc.element('CMapVariableSet',
+                           ('variableNames', 'string_array', ()), ('variableValues', 'string_array', ()))),
+                       ('m_ReferencedMeshSnapshots', 'element_array', ()))
     return '\n'.join((HEADER, *render(root), ''))
 
 
