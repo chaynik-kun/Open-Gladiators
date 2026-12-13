@@ -2,26 +2,35 @@
     <scripts><include src="file://{resources}/scripts/custom_game/hud.js" /></scripts>
     <styles><include src="file://{resources}/styles/custom_game/hud.css" /></styles>
     <Panel class="OgHud" hittest="false">
-        <Panel class="OgConsole" hittest="false">
-            <Panel class="OgHeader" hittest="false">
-                <Label class="OgTitle" text="Open Gladiators" />
-                <Label id="OgPhase" />
-                <Label id="OgClock" />
-                <Label id="OgGold" />
-                <Label id="OgIdentity" />
-            </Panel>
-            <Label id="OgStatus" />
-            <Panel class="OgShop" hittest="false">
-                <Panel id="OgOffers" class="OgFlow" hittest="false" />
-                <Panel id="OgActions" class="OgFlow" hittest="false" />
-                <Panel id="OgBuild" class="OgFlow" hittest="false" />
-            </Panel>
+        <Panel class="OgHeader" hittest="false">
+            <Label id="OgRound" />
+            <Label id="OgClock" />
+            <Label id="OgPhase" />
         </Panel>
+        <Label id="OgStatus" hittest="false" />
         <Panel class="OgScore" hittest="false">
             <Label class="OgHeading" text="#og_players" />
             <Panel id="OgPlayers" class="OgColumn" hittest="false" />
             <Button class="OgButton" onactivate="OgToggleHistory()"><Label text="#og_toggle_history" /></Button>
             <Panel id="OgHistory" class="OgColumn" hittest="false" />
+        </Panel>
+        <Panel class="OgConsole" hittest="false">
+            <Panel id="OgOffers" class="OgFlow" hittest="false" />
+            <Panel id="OgActions" class="OgFlow" hittest="false" />
+        </Panel>
+        <Panel class="OgElements" hittest="false">
+            <Label class="OgHeading" text="#og_altar" />
+            <Panel id="OgSchools" class="OgColumn" hittest="false" />
+        </Panel>
+        <Panel class="OgLoadout" hittest="false">
+            <Panel class="OgLoadoutHeader" hittest="false">
+                <Panel id="OgPortrait" hittest="false" />
+                <Panel class="OgColumn" hittest="false">
+                    <Label id="OgIdentity" />
+                    <Label id="OgGold" />
+                </Panel>
+            </Panel>
+            <Panel id="OgBuild" hittest="false" />
         </Panel>
     </Panel>
 </root>
