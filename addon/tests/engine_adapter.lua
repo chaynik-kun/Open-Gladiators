@@ -55,12 +55,14 @@ CreateUnitByName=function(name,at,_,_,_,team)
     unit.AddAbility=function(u,name)
         local ability={name=name,level=0,busy=false,ready=true}
         ability.SetLevel=function(a,l) a.level=l end
+        ability.GetAbilityName=function(a) return a.name end
         ability.IsNull=function() return false end
         ability.IsInAbilityPhase=function(a) return a.busy end
         ability.IsFullyCastable=function(a) return a.ready end
         ability.GetEffectiveCastRange=function() return 600 end
         ability.GetCastPoint=function() return 0.3 end
         ability.GetManaCost=function(_,level) assert(level==ability.level-1);return 135 end
+        ability.GetSpecialValueFor=function(_,key) assert(key=='crush_radius');return 350 end
         u.nativeAbility=ability
         return ability
     end
@@ -68,6 +70,14 @@ CreateUnitByName=function(name,at,_,_,_,team)
         nativeOrders[#nativeOrders+1]={caster=u,target=t,ability=a}
         a.ready=false
         a.busy=true
+    end
+    unit.CastAbilityOnPosition=function(u,p,a)
+        nativeOrders[#nativeOrders+1]={caster=u,point=p,ability=a}
+        a.ready=false
+    end
+    unit.CastAbilityNoTarget=function(u,a)
+        nativeOrders[#nativeOrders+1]={caster=u,centered=true,ability=a}
+        a.ready=false
     end
     unit.GetPhysicalArmorBaseValue=function(u) return u.armor end
     unit.SetPhysicalArmorBaseValue=function(u,armor) u.armor=armor end
@@ -140,6 +150,19 @@ assert(#nativeOrders==oldOrders+1 and caster.attacks==attacks,'attack AI must no
 caster.nativeAbility.busy=false
 probe:step(5,false,noop)
 assert(#nativeOrders==oldOrders+1 and caster.attacks>attacks,'native cooldown blocks repeat cast but not regular attacks')
+probe:clear()
+local areaSeats={[0]={hero='lina',build={lina_light_strike_array=1}},[1]={hero='slardar',build={slardar_slithereen_crush=1}}}
+first, oldOrders = spawned+1, #nativeOrders
+assert(probe:begin({{id=1,a=0,b=1,done=false}},function(_,id) return areaSeats[id] end,1))
+local lina, slardar = units[first], units[first+1]
+probe:step(0.25,false,noop)
+assert(#nativeOrders==oldOrders+1 and nativeOrders[#nativeOrders].point==slardar.pos,'ground casts target the duelist position, but a distant self-centered cast is withheld')
+lina.pos=Vector(slardar.pos.x-351,slardar.pos.y,slardar.pos.z)
+probe:step(1,false,noop)
+assert(#nativeOrders==oldOrders+1,'an enemy just outside the radius does not trigger a stomp')
+lina.pos=Vector(slardar.pos.x-349,slardar.pos.y,slardar.pos.z)
+probe:step(1.25,false,noop)
+assert(#nativeOrders==oldOrders+2 and nativeOrders[#nativeOrders].centered and nativeOrders[#nativeOrders].caster==slardar,'stomp issues a no-target order within its native radius')
 probe:clear()
 before=spawned
 spellCount=spells

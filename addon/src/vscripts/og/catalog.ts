@@ -1,6 +1,14 @@
 export type School = 'ember' | 'tide' | 'storm' | 'stone';
 export const schools: School[] = ['ember', 'tide', 'storm', 'stone'];
 export type Effect = 'strike' | 'burst' | 'mend' | 'guard' | 'interrupt' | 'drain' | 'pace' | 'vigor' | 'fury' | 'summon' | 'native';
+type StockSpell = {owner: string} & ({mode: 'target' | 'point'} | {mode: 'radius'; radiusKey: string; fallbackRadius: number});
+export const stockSpells: Partial<Record<string,StockSpell>> = {
+    sven_storm_bolt:{owner:'sven',mode:'target'},
+    zuus_lightning_bolt:{owner:'zuus',mode:'target'},
+    vengefulspirit_magic_missile:{owner:'vengefulspirit',mode:'target'},
+    lina_light_strike_array:{owner:'lina',mode:'point'},
+    slardar_slithereen_crush:{owner:'slardar',mode:'radius',radiusKey:'crush_radius',fallbackRadius:300},
+};
 export interface Card {
     id: string;
     school: School;
@@ -39,6 +47,8 @@ export const cards: Card[] = [
     {id:'sven_storm_bolt',school:'stone',rarity:2,kind:'skill',effect:'native',price:5,value:0,cooldown:0,mana:0,range:0},
     {id:'zuus_lightning_bolt',school:'storm',rarity:2,kind:'skill',effect:'native',price:5,value:0,cooldown:0,mana:0,range:0},
     {id:'vengefulspirit_magic_missile',school:'ember',rarity:1,kind:'skill',effect:'native',price:3,value:0,cooldown:0,mana:0,range:0},
+    {id:'lina_light_strike_array',school:'ember',rarity:2,kind:'skill',effect:'native',price:5,value:0,cooldown:0,mana:0,range:0},
+    {id:'slardar_slithereen_crush',school:'stone',rarity:2,kind:'skill',effect:'native',price:5,value:0,cooldown:0,mana:0,range:0},
 ];
 export interface Gladiator { id: string; hp: number; attack: number; speed: number; range: number; school: School }
 export const heroes: Gladiator[] = [

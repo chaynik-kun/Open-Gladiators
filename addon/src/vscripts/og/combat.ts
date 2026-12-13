@@ -1,4 +1,4 @@
-import { Card, cards, heroes, hero } from './catalog';
+import { Card, cards, heroes, hero, stockSpells } from './catalog';
 import { Duel, Seat } from './match';
 import { opponentForRound, PveOpponent, pveOpponents } from './pve';
 import { decideDuel } from './wire';
@@ -40,7 +40,9 @@ export class Combat {
         heroes.forEach(h => PrecacheResource('model',model(h.id),context));
         pveOpponents.forEach(p=>PrecacheResource('model',p.model,context));
         PrecacheResource('particle','particles/base_attacks/ranged_tower_bad.vpcf',context);
-        for (const owner of ['sven','zuus','vengefulspirit']) PrecacheUnitByNameSync(`npc_dota_hero_${owner}`,context);
+        for (const spell of Object.values(stockSpells)) {
+            if (spell !== undefined) PrecacheUnitByNameSync(`npc_dota_hero_${spell.owner}`,context);
+        }
     }
 
     public static validateMap(): boolean {
@@ -217,8 +219,17 @@ export class Combat {
         if (now < source.castLockUntil || source.native.some(ability=>ability.IsInAbilityPhase())) return;
         if (source.native.length > 0 && !a.IsSilenced()) {
             for (const ability of source.native) {
-                if (!ability.IsFullyCastable() || distance > ability.GetEffectiveCastRange(from,b)) continue;
-                a.CastAbilityOnTarget(b,ability,-1);
+                const spell = stockSpells[ability.GetAbilityName()];
+                if (!spell || !ability.IsFullyCastable()) continue;
+                if (spell.mode === 'radius') {
+                    const radius = ability.GetSpecialValueFor(spell.radiusKey);
+                    if (distance > (radius > 0 ? radius : spell.fallbackRadius)) continue;
+                    a.CastAbilityNoTarget(ability,-1);
+                } else {
+                    if (distance > ability.GetEffectiveCastRange(from,b)) continue;
+                    if (spell.mode === 'point') a.CastAbilityOnPosition(to,ability,-1);
+                    else a.CastAbilityOnTarget(b,ability,-1);
+                }
                 source.castLockUntil = now+Math.max(0.75,ability.GetCastPoint()+0.5);
                 return;
             }
