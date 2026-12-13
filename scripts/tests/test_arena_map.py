@@ -96,8 +96,19 @@ class ArenaMapTests(unittest.TestCase):
             self.assertEqual(len(starts), 6)
             self.assertEqual(len(dest), 24)
             visited = set()
+            normal_stream = re.search(
+                r'"semanticName" "string" "normal".*?"data" "vector3_array" \[([^\]]*)\]', mesh, re.S)
+            assert normal_stream is not None
+            normals = [tuple(map(int, v.split())) for v in re.findall(r'"([^"]+)"', normal_stream[1])]
             for i, start in enumerate(starts):
                 edge = start
+                a, b, c = (positions[dest[e]] for e in (start, next_edge[start], next_edge[next_edge[start]]))
+                u = tuple(y - x for x, y in zip(a, b))
+                v = tuple(y - x for x, y in zip(a, c))
+                cross = tuple(u[(j + 1) % 3] * v[(j + 2) % 3] - u[(j + 2) % 3] * v[(j + 1) % 3]
+                              for j in range(3))
+                self.assertGreater(sum(n * d for n, d in zip(normals[start], cross)), 0,
+                                   f'Face {i} of {bound} winds opposite its outward normal')
                 for _ in range(4):
                     self.assertNotIn(edge, visited)
                     visited.add(edge)
