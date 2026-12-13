@@ -19,6 +19,16 @@ def entities(source):
                dict(re.findall(r'^\t{5}"([^"]+)" "string" "([^"]*)"', block, re.M)))
 
 
+def meshes_with_geometry(source):
+    for mesh in re.findall(r'^\t\t\t"CMapMesh"\s*\{(.*?)^\t\t\t\}', source, re.M | re.S):
+        stream = re.search(r'"semanticName" "string" "position".*?"data" "vector3_array" \[([^\]]*)\]', mesh, re.S)
+        assert stream is not None, 'Every mesh needs a position stream'
+        positions = [tuple(map(int, v.split())) for v in re.findall(r'"([^"]*)"', stream[1])]
+        bound = (min(v[0] for v in positions), min(v[1] for v in positions),
+                 max(v[0] for v in positions), max(v[1] for v in positions))
+        yield mesh, bound, max(v[2] for v in positions)
+
+
 class ArenaMapTests(unittest.TestCase):
     def test_checked_in_source_is_reproducible_and_matches_vscript_markers(self):
         self.assertTrue(SOURCE.is_file(), f'Missing editable map source: {SOURCE}')
@@ -55,12 +65,28 @@ class ArenaMapTests(unittest.TestCase):
 
     def test_colosseum_props_do_not_create_colliders(self):
         props = [p for _,p in entities(SOURCE.read_text()) if p['classname'] == 'prop_dynamic']
-        self.assertEqual(len([p for p in props if 'colosseum_column' in p['model']]), 54)
+        self.assertEqual(len([p for p in props if 'colosseum_column' in p['model']]), 80)
         self.assertEqual(len([p for p in props if 'banner' in p['model']]), 18)
         self.assertTrue(all(p['solid'] == '0' for p in props))
-        floors = [mesh for mesh in re.findall(r'^\t\t\t"CMapMesh"\s*\{(.*?)^\t\t\t\}', SOURCE.read_text(), re.M | re.S) if 'bad_stonefloor001.vmat' in mesh]
+        floors = [mesh for mesh, bound, _ in meshes_with_geometry(SOURCE.read_text())
+                  if 'bad_stonefloor001.vmat' in mesh and bound != (-9100, -7300, 9100, 7900)]
         self.assertEqual(len(floors), 9)
         self.assertTrue(all('"physicsType" "string" "none"' in floor for floor in floors))
+
+    def test_surroundings_remove_the_void_and_block_walking_off_the_platform(self):
+        source = SOURCE.read_text()
+        surround = [mesh for mesh, bound, _ in meshes_with_geometry(source)
+                    if bound == (-9100, -7300, 9100, 7900) and 'wall_bricks001.vmat' in mesh]
+        self.assertEqual(len(surround), 1, 'One stone surround covers every platform edge')
+        self.assertNotIn('"physicsType" "string" "none"', surround[0],
+                         'The stone surround must keep its collision so fighters cannot leave the arena')
+        heights = {height for mesh, _, height in meshes_with_geometry(source) if 'wall_stones001.vmat' in mesh}
+        rims = [bound for _, bound, height in meshes_with_geometry(source) if height == 1800]
+        self.assertEqual(len(rims), 4, 'A tall stone rim hides the world horizon on all four sides')
+        self.assertTrue(all(bound[1] == -7300 or bound[3] == 7900 or bound[0] == -9100 or bound[2] == 9100
+                            for bound in rims))
+        for height in (438, 588, 738):
+            self.assertIn(height, heights, f'Missing tier at {height}')
 
     def test_only_platform_top_faces_use_the_walkable_material(self):
         source = SOURCE.read_text()
@@ -87,7 +113,7 @@ class ArenaMapTests(unittest.TestCase):
     def test_platforms_are_enclosed_closed_meshes_with_disjoint_footprints(self):
         source = SOURCE.read_text()
         meshes = re.findall(r'^\t\t\t"CMapMesh"\s*\{(.*?)^\t\t\t\}', source, re.M | re.S)
-        self.assertEqual(len(meshes), 90, 'Eight arenas and one lobby with structural and decorative meshes')
+        self.assertEqual(len(meshes), 107, 'Eight arenas, one lobby, the stone surroundings and its outer rim')
         bounds = set()
         for mesh in meshes:
             def array(key, kind):

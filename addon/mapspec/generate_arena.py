@@ -10,9 +10,11 @@ HEADER = '<!-- dmx encoding keyvalues2 1 format vmap 29 -->'
 WALKABLE = 'materials/dev/reflectivity_50.vmat'
 WALL = 'materials/dev/dev_measuregeneric01b.vmat'
 STONE = 'materials/models/props_stone/colosseum_wall/wall_stones001.vmat'
-STONE_TILE = 'materials/models/props_garden/bad_stonefloor001.vmat'
+STONE_TILE = 'materials/models/props_stone/colosseum_wall/wall_bricks001.vmat'
+DECK = 'materials/models/props_garden/bad_stonefloor001.vmat'
 
 COLUMN = 'models/props_stone/column/colosseum_column001.vmdl'
+SURROUND = (-9100, -7300, 9100, 7900)
 
 
 def quote(value):
@@ -150,7 +152,7 @@ class Map:
         def prop(model, position, yaw=0):
             return self.entity('prop_dynamic', position, (0, yaw, 0), model=model, solid=0)
 
-        detail = [self.box((x,y,96), (X,Y,98), material=STONE_TILE, physics='none')]
+        detail = [self.box((x,y,96), (X,Y,98), material=DECK, physics='none')]
         for n in range(3):
             detail.append(self.box((x-125+n*25,Y+64+n*85,64),
                                    (X+125-n*25,Y+149+n*85,247+n*65), material=STONE))
@@ -170,6 +172,30 @@ class Map:
         detail.append(prop('models/props_structures/crystal001.vmdl',(cx,Y+178,428)))
         return detail
 
+    def surroundings(self):
+        x, y, X, Y = SURROUND
+        stone = [self.box((x,y,64), (X,Y,92), material=STONE_TILE)]
+        hole = (-6500, -3700, 6500, 5600)
+        width = 800
+        for step in range(3):
+            left, bottom = hole[0]-step*width, hole[1]-step*width
+            right, top_edge = hole[2]+step*width, hole[3]+step*width
+            peek = 438+step*150
+            outer = (left-width, bottom-width, right+width, top_edge+width)
+            stone.extend((self.box((max(x,left), max(y,top_edge), 64), (min(X,right), min(Y,top_edge+width), peek), material=STONE),
+                          self.box((max(x,left), max(y,bottom-width), 64), (min(X,right), min(Y,bottom), peek), material=STONE),
+                          self.box((max(x,left-width), max(y,bottom), 64), (max(x,left), min(Y,top_edge), peek), material=STONE),
+                          self.box((min(X,right), max(y,bottom), 64), (min(X,right+width), min(Y,top_edge), peek), material=STONE)))
+            for px in range(max(x,outer[0])+700, min(X,outer[2]), 1900):
+                stone.append(self.entity('prop_dynamic', (px, max(y,outer[3])-420, peek+256), (0, 180, 0),
+                                         model=COLUMN, solid=0))
+        rim = 3600
+        stone.extend((self.box((x,y,64), (X,y+rim,1800), material=STONE),
+                      self.box((x,Y-rim,64), (X,Y,1800), material=STONE),
+                      self.box((x,y,64), (x+rim,Y,1800), material=STONE),
+                      self.box((X-rim,y,64), (X,Y,1800), material=STONE)))
+        return stone
+
 
 def generate(spec):
     doc = Map()
@@ -179,6 +205,7 @@ def generate(spec):
     markers = [spec['lobby']] + [a[side] for a in spec['arenas'] for side in ('a', 'b')]
     children = [mesh for bounds in regions for mesh in doc.platform(bounds)]
     children.extend(node for bounds in regions for node in doc.colosseum(bounds))
+    children.extend(doc.surroundings())
     children.extend(doc.entity('info_target', **marker) for marker in markers)
     children.append(doc.entity('ent_dota_game_events'))
     slots = [(-576, -320), (-192, -320), (192, -320), (576, -320),

@@ -82,8 +82,8 @@ function ogRender(): void {
     const distance = phase === 'battle' ? 1075 : phase === 'selection' || phase === 'prepare' ? 870 : 1200;
     if (ogCameraDistance !== distance) {
         GameUI.SetCameraDistance(distance);
-        GameUI.SetCameraPitchMin(48);
-        GameUI.SetCameraPitchMax(48);
+        GameUI.SetCameraPitchMin(58);
+        GameUI.SetCameraPitchMax(58);
         GameUI.SetCameraLookAtPositionHeightOffset(96);
         ogCameraDistance = distance;
     }
