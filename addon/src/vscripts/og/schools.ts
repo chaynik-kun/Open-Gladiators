@@ -2,6 +2,30 @@ import { School } from './catalog';
 import { EngineDuel, member } from './combat_engine';
 import { available, elements } from './elements';
 
+import { CombatEvent, EventName } from './combat_events';
+import { Core, DamageContext } from './combat_core';
+
+interface Trigger {
+    id: string; event: EventName; side?: 'actor' | 'target'; chance?: number; cooldown?: number; limit?: number;
+    when?: (event: CombatEvent) => boolean;
+}
+export function subscribe(core: Core, owner: number, rule: Trigger, fire: (event: CombatEvent) => void) {
+    let uses = 0, ready = core.now;
+    const seen: Record<string,boolean> = {};
+    return core.bus.on(rule.event, event => {
+        if (event.name !== 'ON_BATTLE_START' && event.name !== 'ON_BATTLE_END' && event.data[rule.side ?? 'actor'] !== owner) return;
+        if (seen[event.chainId] || core.now < ready || (rule.limit !== undefined && uses >= rule.limit)) return;
+        if (rule.when && !rule.when(event)) return;
+        seen[event.chainId] = true;
+        core.stats.count(owner,rule.id,'attempts',1);
+        if (!core.roll(rule.chance ?? 1)) return;
+        uses++;
+        ready = core.now + (rule.cooldown ?? 0);
+        core.stats.count(owner,rule.id,'procs',1);
+        fire(event);
+    });
+}
+
 interface Passive { id: string; school: School; level: number; stat: string; value: number; hostile?: boolean }
 const passives: Passive[] = [
     {id:'highwire',school:'storm',level:2,stat:'critChance',value:0.22},
@@ -22,11 +46,21 @@ export function equip(engine: EngineDuel, unit: CDOTA_BaseNPC, enemy: CDOTA_Base
     }
     let next = 0, left = 0;
     if (available(levels,'ember',kiln.level)) {
-        core.bus.on('ON_ATTACK_LANDED', event => {
-            if (event.data.actor !== owner || event.data.target !== target || !live()) return;
+        subscribe(core,owner,{id:'kiln',event:'ON_ATTACK_LANDED',when:e=>e.data.target === target && live()}, () => {
             if (left === 0) next = core.now + kiln.interval;
             left = kiln.ticks;
             engine.hit(unit,enemy,'kiln',kiln.impact,'pure','proc');
+        });
+    }
+    if (levels.storm >= arc.level) {
+        subscribe(core,owner,{...arc,event:'ON_ATTACK_LANDED',when:e=>e.data.target === target && live()}, () => {
+            engine.hit(unit,enemy,arc.id,arc.power,'magical','proc');
+        });
+    }
+    if (levels.stone >= recoil.level) {
+        subscribe(core,owner,{...recoil,event:'ON_DAMAGE_TAKEN',side:'target',
+            when:e=>live() && e.data.actor === target && (e.data.context as DamageContext).rules.proc}, () => {
+            engine.hit(unit,enemy,recoil.id,recoil.power,'physical','proc',['reflected']);
         });
     }
     return () => {
@@ -37,3 +71,5 @@ export function equip(engine: EngineDuel, unit: CDOTA_BaseNPC, enemy: CDOTA_Base
         }
     };
 }
+const arc = {id:'arc',level:3,chance:0.5,cooldown:2,limit:6,power:40};
+const recoil = {id:'recoil',level:3,cooldown:1,power:24};

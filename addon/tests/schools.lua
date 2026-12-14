@@ -67,3 +67,25 @@ do
     assert(c:value(12,'physicalReduction',0)==0.2);e:finish()
     e,a,b,c=setup({spark=3});assert(c:value(11,'critChance',0)==0);e:finish()
 end
+do
+    local e,a,b,c=setup({spark=1,gale=1,windstep=1})
+    c:attack(11,12,'landed');assert(b.hp==770)
+    c:attack(11,12,'landed');assert(b.hp==770)
+    local n=0
+    schools.subscribe(nil,c,11,{id='loop',event='ON_ABILITY_CAST',limit=2},function(_,ev)
+        n=n+1;c:cast(11,'again')
+    end)
+    c:cast(12,'other');c:cast(11,'one');assert(n==1)
+    c:cast(11,'two');c:cast(11,'three');assert(n==2)
+    e:finish();c:cast(11,'late');assert(n==2)
+end
+do
+    local e=setmetatable({},Engine.prototype);e:____constructor(7,1,now,true)
+    local n=0;e.core.bus:on('ON_BATTLE_START',function() n=n+1 end)
+    e:tick(now);e:tick(now);assert(n==1);e:finish()
+end
+do
+    local e,a,b,c=setup(R);local blocked=0
+    c.bus:on('ON_BLOCK',function(_,event) blocked=event.data.amount end)
+    e:hit(b,a,'probe',80,'physical');assert(math.abs(blocked-10)<0.001);e:finish()
+end

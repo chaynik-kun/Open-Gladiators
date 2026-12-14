@@ -82,10 +82,11 @@ export class EngineDuel {
     private closed = false;
     private seed: number;
 
-    constructor(duel: number, round: number, now: number) {
+    constructor(duel: number, round: number, now: number, deferStart = false) {
         this.core = new Core(duel, round, duel * 7919 + round);
         this.seed = duel * 7919 + round + 1;
-        this.core.tick(now);
+        if (deferStart) this.core.now = now;
+        else this.core.tick(now);
         this.core.leech = (id: number, amount: number, source: string) => {
             const m = members[id];
             if (m?.duel === this) this.heal(m.unit, source, amount);

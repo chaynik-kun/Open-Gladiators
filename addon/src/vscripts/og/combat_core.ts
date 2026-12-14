@@ -85,6 +85,10 @@ export class Core {
         }
         this.open[id] = x;
         this.bus.batch(() => {
+            const beforeDefense = Math.max(0,resisted) * multiplier * Math.max(0,1 + amp);
+            if (x.rules.defense && beforeDefense > modified) {
+                this.bus.emit('ON_BLOCK',{actor:hit.target,target:hit.target,source:hit.source,context:x,amount:beforeDefense-modified});
+            }
             if (x.rules.shield) this.absorb(x);
             if (hpBefore > 0 && x.remaining >= hpBefore) this.lethal(x);
             x.overkill = Math.max(0, x.remaining - hpBefore);
@@ -333,6 +337,12 @@ export class Core {
         const chance = this.value(hit.attacker, 'critChance', hit.baseChance ?? 0);
         if (hit.forcedCrit || chance >= 1) return true;
         if (chance <= 0) return false;
+        return this.roll(chance);
+    }
+
+    roll(chance: number): boolean {
+        if (chance >= 1) return true;
+        if (!(chance > 0)) return false;
         this.seed = ((this.seed === 0 ? 1 : this.seed) * 48271) % 2147483647;
         return this.seed / 2147483647 < chance;
     }

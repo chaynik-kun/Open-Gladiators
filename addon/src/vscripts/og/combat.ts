@@ -132,7 +132,7 @@ export class Combat {
             const left = Entities.FindByName(undefined,`og_arena_${n+1}_a`);
             const right = Entities.FindByName(undefined,`og_arena_${n+1}_b`);
             if (!left || !right || !challenger || (duel.b !== undefined && !opponent)) { this.clear(); return false; }
-            const engine = new EngineDuel(duel.id,round,GameRules.GetGameTime());
+            const engine = new EngineDuel(duel.id,round,GameRules.GetGameTime(),true);
             const a = this.spawn(engine,left.GetAbsOrigin(),DotaTeam.GOODGUYS,round,challenger);
             const b = this.spawn(engine,right.GetAbsOrigin(),DotaTeam.BADGUYS,round,opponent);
             if (!a || !b) {
@@ -143,6 +143,7 @@ export class Combat {
             }
             a.pulse = equip(engine,a.unit,b.unit,challenger.build);
             if (opponent) b.pulse = equip(engine,b.unit,a.unit,opponent.build);
+            engine.tick(engine.core.now);
             this.encounters.push({engine,duel,a,b});
         }
         return true;
