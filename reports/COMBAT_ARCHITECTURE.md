@@ -1,5 +1,10 @@
 # Combat Architecture — спецификация Open Gladiators для фазы 1
 
+## Фаза 1 — проверка на арене пройдена
+
+GameMode устанавливает EngineDuel.install() один раз. На каждую дуэль создаётся EngineDuel с собственным Core и EventBus. Зарегистрируйте участников через join, вызывайте hit, heal и shield, продвигайте время через tick. До определения победителя проверяйте pending, при очистке вызывайте finish. Подробности в ENGINE_ADAPTER.md, DAMAGE_PIPELINE.md и COMBAT_EVENTS.md.
+
+
 Это проект, не описание уже работающего движка и не реконструкция закрытой реализации Auto Gladiators. **BASELINE** — подтверждено кодом проекта; **PARTIAL** — только наблюдаемое описание референса; **CUSTOM_RULE** — предлагаемое правило Open Gladiators; **UNKNOWN** — достоверной формулы, порядка или семантики нет. Аудит по подсистемам и свежий результат старых тестов: [ARCHITECTURE_AUDIT.md](ARCHITECTURE_AUDIT.md).
 
 ## §6. Семантика боя
