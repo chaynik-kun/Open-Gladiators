@@ -1,5 +1,6 @@
 /reference/
 /logs/
+/dist/
 /research/private/
 /tools/*
 !/tools/README.md
@@ -26,6 +27,9 @@ credentials*.json
 *.vmdl_c
 *.vtex_c
 *.vpcf_c
+*.vxml_c
+*.vcss_c
+*.vjs_c
 *.zip
 *.7z
 *.tar
@@ -36,3 +40,8 @@ credentials*.json
 *.so
 *.dmp
 *.log
+*.vdf
+*.acf
+steam_appid.txt
+wine-prefix/
+compatdata/
