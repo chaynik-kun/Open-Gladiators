@@ -51,6 +51,31 @@ export function equip(engine: EngineDuel, unit: CDOTA_BaseNPC, enemy: CDOTA_Base
     for (const p of passives) {
         if (available(levels,p.school,p.level)) core.add(p.hostile ? target : owner,p.stat,p.id,p.value,0,undefined,p.factor,owner);
     }
+    for (const save of saves) {
+        if (levels[save.school] < save.level) continue;
+        let charges = save.charges, ready = core.now;
+        core.protect(save.priority,x => {
+            if (x.target !== owner || x.kind === 'loss' || charges <= 0 || ready > core.now || !live()) return;
+            charges--;
+            ready = core.now + save.cooldown;
+            x.saveSource = save.id;
+            core.stats.count(owner,save.id,'saves',1);
+            core.stats.count(owner,save.id,'savedDamage',x.remaining - (x.hpBefore - 1));
+            if (save.duration > 0) core.add(owner,'damageReduction',save.id,1,0,core.now + save.duration);
+            return 1;
+        });
+        core.bus.on('ON_SAVE_COMMIT',e => {
+            if (e.data.target === owner && e.data.source === save.id && save.heal > 0 && live()) {
+                engine.heal(unit,save.id,save.heal);
+            }
+        });
+    }
+    if (levels.stone >= brace.level) {
+        subscribe(core,owner,{...brace,event:'ON_LOW_HEALTH',side:'target',
+            when:e=>live() && !(e.data.context as DamageContext).saveSource}, () => {
+            engine.shield(unit,brace.id,brace.power,core.now + brace.duration);
+        });
+    }
     let next = 0, left = 0;
     if (available(levels,'ember',kiln.level)) {
         subscribe(core,owner,{id:'kiln',event:'ON_ATTACK_LANDED',when:e=>e.data.target === target && live()}, () => {
@@ -80,3 +105,8 @@ export function equip(engine: EngineDuel, unit: CDOTA_BaseNPC, enemy: CDOTA_Base
 }
 const arc = {id:'arc',level:3,chance:0.5,cooldown:2,limit:6,power:40};
 const recoil = {id:'recoil',level:3,cooldown:1,power:24};
+const brace = {id:'brace',level:3,limit:1,duration:3,power:100};
+const saves = [
+    {id:'bedrock',school:'stone',level:3,priority:20,charges:1,cooldown:0,duration:1,heal:0},
+    {id:'backflow',school:'tide',level:3,priority:10,charges:2,cooldown:8,duration:0,heal:120},
+] as const;

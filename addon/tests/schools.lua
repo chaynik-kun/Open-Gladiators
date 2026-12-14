@@ -103,3 +103,22 @@ do
     assert(c:value(11,'critChance',0)==0.11 and c:value(11,'evasion',0)==0.06)
     assert(c:value(12,'procChance',1)==0.75);e:finish()
 end
+do
+    local e,a,b,c=setup({spring=1,undertow=1,riptide=1,rampart=1,shard=1,faultline=1})
+    e:hit(b,a,'one',1000,'pure');assert(a.hp==1)
+    assert(e:hit(b,a,'two',1000,'pure')==0)
+    now=now+2;e:tick(now);e:hit(b,a,'three',1000,'pure');assert(a.hp==121)
+    assert(c.stats.actors[11].total.saves==2)
+    e:hit(b,a,'four',1000,'pure');assert(a.hp==0);e:finish()
+    e,a,b,c=setup(R3);e:hit(b,a,'low',600,'pure');assert(a.hp==200)
+    assert(e:hit(b,a,'probe',120,'pure')==20);e:finish()
+end
+do
+    local e,a,b,c=setup(T3,E3)
+    e:hit(b,a,'first',900,'pure');assert(a.hp==73)
+    now=now+8;e:tick(now);e:hit(b,a,'second',900,'pure');assert(a.hp==73)
+    now=now+8;e:tick(now);e:hit(b,a,'last',900,'pure');assert(a.hp==0)
+    assert(c.stats.actors[11].sources.backflow.saves==2)
+    e:finish()
+end
+print('school mechanics passed')

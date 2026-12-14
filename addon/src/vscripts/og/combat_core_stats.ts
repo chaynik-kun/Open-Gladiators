@@ -2,7 +2,7 @@ import type { DamageContext } from './combat_core';
 
 function counters() {
     return {
-        blockedHealing: 0, attempts: 0, procs: 0, requested: 0, adjusted: 0, healed: 0, received: 0, blocked: 0, overheal: 0,
+        blockedHealing: 0, saves: 0, savedDamage: 0, attempts: 0, procs: 0, requested: 0, adjusted: 0, healed: 0, received: 0, blocked: 0, overheal: 0,
         attacks: 0, hits: 0, misses: 0, dodges: 0, casts: 0, mana: 0,
         absorbed: 0, prevented: 0, overkill: 0, damage: 0, physical: 0, magical: 0, pure: 0, loss: 0, taken: 0, crits: 0,
         attack: 0, ability: 0, item: 0, proc: 0, summon: 0, illusion: 0, reflected: 0, periodic: 0, lossTaken: 0,

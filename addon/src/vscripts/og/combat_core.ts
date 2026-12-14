@@ -37,6 +37,7 @@ export interface DamageContext extends Hit {
     multiplier: number;
     modified: number;
     remaining: number;
+    saveSource?: string;
     prevented: number;
     overkill: number;
     absorbed: number;
@@ -106,6 +107,7 @@ export class Core {
         if (this.state(x.target) === 'resolving' && hpAfter > 0) this.states[x.target] = 'alive';
         this.bus.batch(() => {
             const data = { actor: x.attacker, target: x.target, source: x.source, context: x, amount: x.actual };
+            if (x.saveSource) this.bus.emit('ON_SAVE_COMMIT',{...data,source:x.saveSource});
             if (x.critical) this.bus.emit('ON_CRITICAL', data);
             if (x.actual <= 0) return;
             if (x.kind === 'loss') this.bus.emit('ON_HP_LOSS', data);
