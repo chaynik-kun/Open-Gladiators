@@ -2,7 +2,7 @@
     "name": "open_gladiators",
     "private": true,
     "scripts": {
-        "test": "luajit tests/elements.lua && luajit tests/match.lua && luajit tests/protocol.lua && luajit tests/combat_events.lua && luajit tests/combat_core.lua && luajit tests/combat_engine.lua && luajit tests/engine_adapter.lua && node tests/panorama.cjs",
+        "test": "luajit tests/schools.lua && luajit tests/elements.lua && luajit tests/match.lua && luajit tests/protocol.lua && luajit tests/combat_events.lua && luajit tests/combat_core.lua && luajit tests/combat_engine.lua && luajit tests/engine_adapter.lua && node tests/panorama.cjs",
         "build": "run-p build:*",
         "build:panorama": "tsc --project src/panorama/tsconfig.json",
         "build:vscripts": "tstl --project src/vscripts/tsconfig.json",

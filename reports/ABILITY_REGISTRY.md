@@ -40,3 +40,6 @@ windrunner_shackleshot|storm|native|target|?|?|?|?
 razor_plasma_field|storm|native|radius|?|?|?|?
 tidehunter_gush|tide|native|target|?|?|?|?
 morphling_waveform|tide|native|point|?|?|?|?
+## CUSTOM_RULE · schools.ts (локально, временные параметры)
+
+Две разные карты школы, без зависимости от ранга и алтаря. Пассивы один раз на дуэль: storm highwire +22 п.п. крита атак (×2), slipstream +12 п.п. уклонения; tide brine 20% вампиризма атак (лечение у источника удара); stone strata −20% физического после брони. Ember kiln: каждое попадание по основному противнику +18 чистого, kiln_ash два тика по 20 магического через 1 и 2 с, повтор обновляет число тиков без сдвига ближайшего. Учитываются щиты, сопротивления и контрмеры ниже. Активные карты и контроль — таблица выше.

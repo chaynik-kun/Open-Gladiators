@@ -1,3 +1,4 @@
+import { equip } from './schools';
 import { elements, scale } from './elements';
 import { EngineDuel } from './combat_engine';
 import { Card, cards, heroes, hero, stockSpells } from './catalog';
@@ -31,6 +32,7 @@ interface Actor {
     guardUntil: number;
     readonly engine: EngineDuel;
     shell?: {baseArmor: number; active: boolean};
+    pulse?: () => void;
     slamAt?: number;
     summon?: {unit: CDOTA_BaseNPC; until: number; nextOrder: number};
 }
@@ -139,6 +141,8 @@ export class Combat {
                 if (b) UTIL_Remove(b.unit);
                 this.clear(); return false;
             }
+            a.pulse = equip(engine,a.unit,b.unit,challenger.build);
+            if (opponent) b.pulse = equip(engine,b.unit,a.unit,opponent.build);
             this.encounters.push({engine,duel,a,b});
         }
         return true;
@@ -314,6 +318,8 @@ export class Combat {
             e.engine.tick(now);
             if (e.engine.pending(e.a.unit) || e.engine.pending(e.b.unit)) return;
             if (!expired) {
+                e.a.pulse?.();
+                e.b.pulse?.();
                 this.orderSummon(e.a,e.b,now);
                 this.orderSummon(e.b,e.a,now);
                 const aFirst = Math.floor(now*4) % 2 === e.duel.id % 2;
