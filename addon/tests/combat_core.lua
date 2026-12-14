@@ -176,4 +176,19 @@ do
     c:hold(2,'resurrecting',8); c:tick(8)
     assert(n==1 and c:state(2)=='dead')
 end
+do
+    local mod=require('og.combat_core_stats')
+    local new=require('lualib_bundle').__TS__New
+    local book=new(mod.MatchStats)
+    for round=1,2 do
+        local s=new(mod.CombatStatistics,1,round)
+        s:count(80+round,'arc','damage',11)
+        s:count(80+round,'arc','procs',1)
+        book:archive(s,0,80+round)
+        book:archive(s,0,80+round)
+        book:archive(s,1,90)
+    end
+    assert(book.players[0].total.damage==22 and book.players[0].sources.arc.procs==2)
+    assert(book.duels['1:1'][0].total.damage==11 and book.players[1].total.damage==0)
+end
 print('combat_core PASS')

@@ -43,3 +43,27 @@ export class CombatStatistics {
         detail[field] += amount;
     }
 }
+
+export class MatchStats {
+    readonly players: Record<number, Ledger> = {};
+    readonly duels: Record<string, Record<number, Ledger>> = {};
+
+    archive(stats: CombatStatistics, seat: number, entity: number): void {
+        const key = `${stats.round}:${stats.duel}`;
+        const duel = this.duels[key] ??= {};
+        if (duel[seat] !== undefined) return;
+        const player = this.players[seat] ??= {total:counters(), sources:{}} as Ledger;
+        const row: Ledger = {total:counters(), sources:{}};
+        const ledger = stats.actors[entity];
+        if (ledger) {
+            row.total = {...ledger.total};
+            for (const field of Object.keys(row.total) as (keyof Totals)[]) player.total[field] += row.total[field];
+            for (const id of Object.keys(ledger.sources)) {
+                const source = row.sources[id] = {...ledger.sources[id]};
+                const total = player.sources[id] ??= counters();
+                for (const field of Object.keys(source) as (keyof Totals)[]) total[field] += source[field];
+            }
+        }
+        duel[seat] = row;
+    }
+}

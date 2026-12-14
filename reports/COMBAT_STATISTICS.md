@@ -1,5 +1,12 @@
 # CombatStatistics — server ledger
 
+## Фаза 2
+
+`Combat.matchStats.players[seat]` хранит накопленные total и sources. `Combat.matchStats.duels[round + ":" + duel][seat]` хранит независимую копию результата после finish. Ключом служит место игрока, временный entindex нужен только при чтении текущего боя. Повторная архивация пропускается. Прерванные до разрешения дуэли не учитываются. Данные остаются на сервере до уничтожения Combat.
+
+attempts считает допущенные к броску попытки, procs — успешные броски. savedDamage и prevented относятся к одному предотвращению с разных точек зрения. Складывать их нельзя. blockedHealing показывает измеримое подавление лечения. Для вероятностных эффектов предотвращённый урон не оценивается.
+
+
 `core.stats` holds duel, round, duration in seconds from first tick, and actors indexed by entity number. Each actor has `total` and `sources[sourceId]` with the same numeric fields. Missing rows mean zero. No HUD changes. Finish retains the ledger but drops open contexts and effects.
 
 - `damage = physical + magical + pure = attack + ability + item + proc`. Each committed context contributes once. `taken` is the target side. Direct HP loss uses `loss` and `lossTaken` instead. `noStats` suppresses hit accounting.

@@ -38,7 +38,10 @@ interface Actor {
 }
 interface Encounter { readonly engine: EngineDuel; readonly duel: Duel; readonly a: Actor; readonly b: Actor }
 
+import { MatchStats } from './combat_core_stats';
+
 export class Combat {
+    readonly matchStats = new MatchStats();
     private encounters: Encounter[] = [];
     public lastStats: Record<number,EngineDuel['core']['stats']> = {};
 
@@ -336,7 +339,10 @@ export class Combat {
                 this.removeSummon(e.a);
                 this.removeSummon(e.b);
                 e.engine.finish();
-                this.lastStats[e.duel.id] = e.engine.core.stats;
+                const stats = e.engine.core.stats;
+                this.lastStats[e.duel.id] = stats;
+                this.matchStats.archive(stats,e.duel.a,e.a.unit.entindex());
+                if (e.duel.b !== undefined) this.matchStats.archive(stats,e.duel.b,e.b.unit.entindex());
                 resolve(e.duel.id,outcome === 'a' ? e.duel.a : outcome === 'b' ? e.duel.b ?? -1 : undefined);
             }
         });
