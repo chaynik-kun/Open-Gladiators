@@ -22,6 +22,7 @@ RUNTIME = (
     'game/scripts/vscripts/lib/timers.lua',
     'game/scripts/vscripts/lib/tstl-utils.lua',
     'game/scripts/vscripts/og/catalog.lua',
+    'game/scripts/vscripts/og/elements.lua',
     'game/scripts/vscripts/og/combat.lua',
     'game/scripts/vscripts/og/combat_core.lua',
     'game/scripts/vscripts/og/combat_core_rules.lua',

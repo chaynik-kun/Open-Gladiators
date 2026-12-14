@@ -1,3 +1,4 @@
+import { elements, scale } from './elements';
 import { EngineDuel } from './combat_engine';
 import { Card, cards, heroes, hero, stockSpells } from './catalog';
 import { Duel, Seat } from './match';
@@ -78,8 +79,7 @@ export class Combat {
         const unit = CreateUnitByName(ranged ? 'og_ranged' : 'og_melee',at,true,undefined,undefined,team);
         if (!unit) return;
         const school = seat?.altar;
-        const aligned = school ? cards.filter(c=>c.school === school && (seat?.build[c.id] ?? 0) > 0).length : 0;
-        const strength = aligned >= 3 ? 1.24 : aligned >= 2 ? 1.12 : 1;
+        const strength = school && seat ? elements(seat.build)[school] : 0;
         let hp = stats.hp + (pve ? round*62 : 0);
         let attack = stats.attack + (pve ? round*4 : 0);
         let speed = stats.speed + (pve ? Math.min(round,15)*2 : 0);
@@ -285,7 +285,7 @@ export class Combat {
         if (c.range > 0 && distance > c.range) return false;
         if (c.effect === 'mend' && a.GetHealthPercent() > 73) return false;
         if (c.effect === 'guard' && (source.guardUntil > now || distance > 330)) return false;
-        const power = c.value * (1+(level-1)*0.45) * (source.seat?.altar === c.school ? source.strength : 1);
+        const power = scale(c.value, level, source.seat?.altar === c.school ? source.strength : 0);
         if (c.effect === 'summon' && (source.summon || !this.summon(source,power,now))) return false;
         source.engine.cast(a,c.id);
         a.SetMana(a.GetMana()-c.mana);
