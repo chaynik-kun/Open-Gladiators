@@ -36,11 +36,24 @@ PrecacheUnitByNameSync=noop
 local spells, lastDamage = 0, nil
 local nativeOrders = {}
 local units = {}
-ApplyDamage=function(data) local t=data.victim;lastDamage=data;spells=spells+1;t.hp=math.max(0,t.hp-data.damage);return data.damage end
+local filter
+ApplyDamage=function(data)
+    local t=data.victim
+    local event={entindex_attacker_const=data.attacker:entindex(),entindex_victim_const=t:entindex(),damage=data.damage,damagetype_const=data.damage_type}
+    if not filter(event) then return 0 end
+    data.damage=event.damage
+    lastDamage=data; spells=spells+1
+    t.hp=math.max(0,t.hp-math.ceil(data.damage))
+    return data.damage
+end
 CreateUnitByName=function(name,at,_,_,_,team)
     spawned=spawned+1; peak=math.max(peak,spawned-removed)
     local unit={name=name,pos=at,hp=100,max=100,mana=100,armor=2,attack=50,attacks=0,retreat=false,stunned=false,removed=false,stops=0,gesture=false,modifier=false}
     units[spawned]=unit
+    local index=spawned
+    unit.entindex=function() return index end
+    unit.GetHealth=function(u) return u.hp end
+    unit.GetMaxHealth=function(u) return u.max end
     unit.SetModel=function(u,m) u.model=m end
     unit.SetOriginalModel=function(u,m) u.originalModel=m end
     unit.GetAbsOrigin=function(u) return u.pos end
@@ -93,12 +106,17 @@ CreateUnitByName=function(name,at,_,_,_,team)
     unit.Stop=function(u) u.stops=u.stops+1 end
     unit.StartGesture=function(u,activity) u.gesture=activity end
     unit.RemoveGesture=function(u,activity) assert(u.gesture==activity);u.gesture=false end
+    unit.RemoveModifierByName=function(u,name) if u.modifier==name then u.modifier=nil end end
     unit.AddNewModifier=function(u,_,_,name) u.modifier=name end
     return setmetatable(unit,{__index=function() return noop end})
 end
+function LinkLuaModifier(name,path) assert(name=='modifier_og_combat' and path=='og/combat_engine_modifier') end
+engine.SetHealingFilter=function(_,cb,ctx) engine.healing=function(p) return cb(ctx,p) end end
+engine.SetDamageFilter=function(_,cb,ctx) filter=function(p) return cb(ctx,p) end end
 local Mode=require('GameMode').GameMode
 Mode.Precache({})
 Mode.Activate()
+assert(filter,'the duel adapter must own the global damage filter')
 assert(think() and tables.state.phase=='selection')
 now=1;think()
 listeners.og_command(999,{PlayerID=7,kind='pick',key='axe',seq=1})
@@ -135,10 +153,19 @@ for _,hero in ipairs(catalog.heroes) do
     assert(supportedOwners[hero.id],'missing native shop card for '..hero.id)
 end
 local probe=require('lualib_bundle').__TS__New(Combat)
+local passive={[0]={hero='sven',build={igneous_edge=2,kelp_mail=1,windstep=1}},[1]={hero='axe',build={}}}
+assert(probe:begin({{id=9,a=0,b=1,done=false}},function(_,id) return passive[id] end,1))
+local duel=probe.encounters[1]
+local selfId=duel.a.unit:entindex()
+assert(duel.engine.core:value(selfId,'attackDamage',0)==30)
+assert(duel.engine.core:value(selfId,'maxHealth',0)==110)
+assert(duel.engine.core:value(selfId,'moveSpeed',0)==24)
+probe:clear()
 local before=spawned
 local spellCount=spells
 local empty={[0]={hero='sven',build={}},[1]={hero='lina',build={}}}
 assert(probe:begin({{id=1,a=0,b=1,done=false}},function(_,id) return empty[id] end,1))
+assert(probe.encounters[1].engine.core.bus,'every duel owns its event queue')
 probe:step(0.25,false,noop)
 assert(spawned-before==2 and spells==spellCount, 'participants without owned cards must not cast or summon')
 probe:clear()
@@ -218,6 +245,7 @@ challenger.pos = Vector(scout.pos.x-150,scout.pos.y,scout.pos.z)
 probe:step(3.5,false,noop)
 assert(scout.attacks==2,'skirmisher should fight rather than retreat beyond its allowed radius')
 
+now=0
 local guardian = neutral(10)
 probe:step(0,false,noop)
 assert(guardian.armor==2,'guardian should not shell at full health')

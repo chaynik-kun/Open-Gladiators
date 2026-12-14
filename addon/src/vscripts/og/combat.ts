@@ -1,3 +1,4 @@
+import { EngineDuel } from './combat_engine';
 import { Card, cards, heroes, hero, stockSpells } from './catalog';
 import { Duel, Seat } from './match';
 import { opponentForRound, PveOpponent, pveOpponents } from './pve';
@@ -27,15 +28,16 @@ interface Actor {
     castLockUntil: number;
     nextOrder: number;
     guardUntil: number;
-    guard: number;
+    readonly engine: EngineDuel;
     shell?: {baseArmor: number; active: boolean};
     slamAt?: number;
     summon?: {unit: CDOTA_BaseNPC; until: number; nextOrder: number};
 }
-interface Encounter { readonly duel: Duel; readonly a: Actor; readonly b: Actor }
+interface Encounter { readonly engine: EngineDuel; readonly duel: Duel; readonly a: Actor; readonly b: Actor }
 
 export class Combat {
     private encounters: Encounter[] = [];
+    public lastStats: Record<number,EngineDuel['core']['stats']> = {};
 
     public static lobbyPreview(id: string, origin: Vector, team: DotaTeam): CDOTA_BaseNPC | undefined {
         if (!hero(id)) return;
@@ -67,7 +69,7 @@ export class Combat {
         return true;
     }
 
-    private spawn(at: Vector, team: DotaTeam, round: number, seat?: Seat): Actor | undefined {
+    private spawn(engine: EngineDuel, at: Vector, team: DotaTeam, round: number, seat?: Seat): Actor | undefined {
         const info = seat ? hero(seat.hero) : undefined;
         const pve = seat ? undefined : opponentForRound(round);
         const stats = info ?? pve;
@@ -83,10 +85,13 @@ export class Combat {
         let speed = stats.speed + (pve ? Math.min(round,15)*2 : 0);
         for (const c of cards) {
             const level = seat?.build[c.id] ?? 0;
-            if (c.effect === 'vigor') hp += c.value * level;
-            if (c.effect === 'fury') attack += c.value * level;
-            if (c.effect === 'pace') speed += c.value * level;
+            if (level <= 0) continue;
+            const stat = c.effect === 'vigor' ? 'maxHealth' : c.effect === 'fury' ? 'attackDamage' : c.effect === 'pace' ? 'moveSpeed' : undefined;
+            if (stat) engine.core.add(unit.entindex(),stat,c.id,c.value*level);
         }
+        hp = engine.core.value(unit.entindex(),'maxHealth',hp);
+        attack = engine.core.value(unit.entindex(),'attackDamage',attack);
+        speed = engine.core.value(unit.entindex(),'moveSpeed',speed);
         const appearance = info ? model(info.id) : pve!.model;
         unit.SetModel(appearance);
         unit.SetOriginalModel(appearance);
@@ -111,11 +116,13 @@ export class Combat {
         }
         if (maxMana > baseMana) unit.SetMaxMana(maxMana);
         unit.SetMana(unit.GetMaxMana());
-        return {unit,seat,pve,strength,spawn:at,cooldowns:{},native,castLockUntil:0,nextOrder:0,guardUntil:0,guard:0};
+        engine.join(unit);
+        return {engine,unit,seat,pve,strength,spawn:at,cooldowns:{},native,castLockUntil:0,nextOrder:0,guardUntil:0};
     }
 
     public begin(duels: Duel[], seat: (id: number) => Seat | undefined, round: number): boolean {
         this.clear();
+        this.lastStats = {};
         for (let n=0;n<duels.length;n++) {
             const duel = duels[n];
             const challenger = seat(duel.a);
@@ -123,14 +130,16 @@ export class Combat {
             const left = Entities.FindByName(undefined,`og_arena_${n+1}_a`);
             const right = Entities.FindByName(undefined,`og_arena_${n+1}_b`);
             if (!left || !right || !challenger || (duel.b !== undefined && !opponent)) { this.clear(); return false; }
-            const a = this.spawn(left.GetAbsOrigin(),DotaTeam.GOODGUYS,round,challenger);
-            const b = this.spawn(right.GetAbsOrigin(),DotaTeam.BADGUYS,round,opponent);
+            const engine = new EngineDuel(duel.id,round,GameRules.GetGameTime());
+            const a = this.spawn(engine,left.GetAbsOrigin(),DotaTeam.GOODGUYS,round,challenger);
+            const b = this.spawn(engine,right.GetAbsOrigin(),DotaTeam.BADGUYS,round,opponent);
             if (!a || !b) {
+                engine.finish();
                 if (a) UTIL_Remove(a.unit);
                 if (b) UTIL_Remove(b.unit);
                 this.clear(); return false;
             }
-            this.encounters.push({duel,a,b});
+            this.encounters.push({engine,duel,a,b});
         }
         return true;
     }
@@ -142,7 +151,10 @@ export class Combat {
     }
 
     private removeSummon(actor: Actor): void {
-        if (actor.summon && !actor.summon.unit.IsNull()) UTIL_Remove(actor.summon.unit);
+        if (actor.summon && !actor.summon.unit.IsNull()) {
+            actor.engine.leave(actor.summon.unit);
+            UTIL_Remove(actor.summon.unit);
+        }
         actor.summon = undefined;
     }
 
@@ -157,6 +169,7 @@ export class Combat {
         summon.SetHealth(hp);
         summon.SetBaseDamageMin(28);
         summon.SetBaseDamageMax(32);
+        actor.engine.join(summon,source);
         actor.summon = {unit:summon,until:now+8,nextOrder:0};
         return true;
     }
@@ -183,7 +196,8 @@ export class Combat {
         } else if (!stunned && unit.GetHealthPercent() <= 60) {
             const baseArmor = unit.GetPhysicalArmorBaseValue();
             actor.shell = {baseArmor,active:true};
-            actor.guard = 110;
+            actor.engine.cast(unit,'guardian_shell');
+            actor.engine.shield(unit,'guardian_shell',110,now+3);
             actor.guardUntil = now+3;
             unit.SetPhysicalArmorBaseValue(baseArmor+14);
         }
@@ -201,13 +215,14 @@ export class Combat {
             if (now >= source.slamAt) {
                 this.cancelSlam(source);
                 if (distance <= 290) {
-                    this.magicHit(source,target,unit.GetBaseDamageMin()+55,now);
+                    source.engine.hit(unit,target.unit,'boss_slam',unit.GetBaseDamageMin()+55,'magical');
                     if (target.unit.IsAlive()) target.unit.AddNewModifier(unit,undefined,'modifier_stunned',{duration:0.6});
                 }
             }
             return true;
         }
         if (distance > 240 || (source.cooldowns.slam ?? 0) > now) return false;
+        source.engine.cast(unit,'boss_slam');
         source.slamAt = now+1;
         source.cooldowns.slam = now+8;
         unit.Stop();
@@ -262,12 +277,6 @@ export class Combat {
         if (source.seat) cards.some(c=>this.tryCast(source,target,c,now,distance));
     }
 
-    private magicHit(source: Actor, target: Actor, power: number, now: number): number {
-        const absorption = target.guardUntil > now ? Math.min(power,target.guard) : 0;
-        target.guard -= absorption;
-        return ApplyDamage({victim:target.unit,attacker:source.unit,damage:power-absorption,damage_type:DamageTypes.MAGICAL});
-    }
-
     private tryCast(source: Actor, target: Actor, c: Card, now: number, distance: number): boolean {
         const a = source.unit;
         const b = target.unit;
@@ -278,21 +287,23 @@ export class Combat {
         if (c.effect === 'guard' && (source.guardUntil > now || distance > 330)) return false;
         const power = c.value * (1+(level-1)*0.45) * (source.seat?.altar === c.school ? source.strength : 1);
         if (c.effect === 'summon' && (source.summon || !this.summon(source,power,now))) return false;
+        source.engine.cast(a,c.id);
         a.SetMana(a.GetMana()-c.mana);
         source.cooldowns[c.id] = now+c.cooldown;
         if (c.effect === 'summon') return true;
-        if (c.effect === 'mend') a.Heal(power,undefined);
+        if (c.effect === 'mend') source.engine.heal(a,c.id,power);
         else if (c.effect === 'guard') {
-            source.guard = power;
+            source.engine.shield(a,c.id,power,now+3);
             source.guardUntil = now+3;
         } else {
             if (c.effect === 'interrupt') b.AddNewModifier(a,undefined,'modifier_stunned',{duration:0.65+0.15*level});
-            const damage = this.magicHit(source,target,power,now);
+            const category = c.kind === 'item' ? 'item' : 'ability';
+            const damage = source.engine.hit(a,b,c.id,power,'magical',category,[c.kind,c.effect]);
             const pet = target.summon?.unit;
             if (c.effect === 'burst' && pet && !pet.IsNull() && pet.IsAlive() && distance2D(b.GetAbsOrigin(),pet.GetAbsOrigin()) <= 260) {
-                ApplyDamage({victim:pet,attacker:a,damage:power*0.65,damage_type:DamageTypes.MAGICAL});
+                source.engine.hit(a,pet,c.id,power*0.65,'magical',category,[c.kind,c.effect,'splash']);
             }
-            if (c.effect === 'drain') a.Heal(damage*0.55,undefined);
+            if (c.effect === 'drain') source.engine.heal(a,c.id,damage*0.55);
         }
         return true;
     }
@@ -300,6 +311,8 @@ export class Combat {
     public step(now: number, expired: boolean, resolve: (id: number, victor?: number) => void): void {
         this.encounters.forEach(e=>{
             if (e.duel.done) return;
+            e.engine.tick(now);
+            if (e.engine.pending(e.a.unit) || e.engine.pending(e.b.unit)) return;
             if (!expired) {
                 this.orderSummon(e.a,e.b,now);
                 this.orderSummon(e.b,e.a,now);
@@ -307,6 +320,7 @@ export class Combat {
                 if (aFirst) { this.turn(e.a,e.b,now); this.turn(e.b,e.a,now); }
                 else { this.turn(e.b,e.a,now); this.turn(e.a,e.b,now); }
             }
+            if (e.engine.pending(e.a.unit) || e.engine.pending(e.b.unit)) return;
             const a = e.a.unit.IsAlive() ? e.a.unit.GetHealthPercent() : 0;
             const b = e.b.unit.IsAlive() ? e.b.unit.GetHealthPercent() : 0;
             const outcome = decideDuel(a,b,expired);
@@ -314,6 +328,8 @@ export class Combat {
                 this.cancelSlam(e.b);
                 this.removeSummon(e.a);
                 this.removeSummon(e.b);
+                e.engine.finish();
+                this.lastStats[e.duel.id] = e.engine.core.stats;
                 resolve(e.duel.id,outcome === 'a' ? e.duel.a : outcome === 'b' ? e.duel.b ?? -1 : undefined);
             }
         });
@@ -324,6 +340,7 @@ export class Combat {
             this.cancelSlam(e.b);
             this.removeSummon(e.a);
             this.removeSummon(e.b);
+            if (!e.duel.done) e.engine.finish();
             if (!e.a.unit.IsNull()) UTIL_Remove(e.a.unit);
             if (!e.b.unit.IsNull()) UTIL_Remove(e.b.unit);
         }

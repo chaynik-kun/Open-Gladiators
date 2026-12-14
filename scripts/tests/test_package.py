@@ -26,6 +26,9 @@ class PackageTest(unittest.TestCase):
                 self.assertIn('open_gladiators/mapspec/generate_arena.py', z.namelist())
                 self.assertIn('open_gladiators/content/maps/open_gladiators_arena.vmap', z.namelist())
                 self.assertIn('open_gladiators/game/scripts/vscripts/og/pve.lua', z.namelist())
+                for name in ('combat_core', 'combat_events', 'combat_engine',
+                             'combat_core_stats', 'combat_core_rules', 'combat_engine_modifier'):
+                    self.assertIn(f'open_gladiators/game/scripts/vscripts/og/{name}.lua', z.namelist())
                 self.assertFalse(any('node_modules/' in name or '/reference/' in name or '.git/' in name for name in z.namelist()))
             other = Path(tmp) / 'other.zip'
             subprocess.run([sys.executable, SCRIPT, '--output', other], cwd=ROOT, check=True, capture_output=True)

@@ -23,6 +23,12 @@ RUNTIME = (
     'game/scripts/vscripts/lib/tstl-utils.lua',
     'game/scripts/vscripts/og/catalog.lua',
     'game/scripts/vscripts/og/combat.lua',
+    'game/scripts/vscripts/og/combat_core.lua',
+    'game/scripts/vscripts/og/combat_core_rules.lua',
+    'game/scripts/vscripts/og/combat_core_stats.lua',
+    'game/scripts/vscripts/og/combat_engine_modifier.lua',
+    'game/scripts/vscripts/og/combat_engine.lua',
+    'game/scripts/vscripts/og/combat_events.lua',
     'game/scripts/vscripts/og/match.lua',
     'game/scripts/vscripts/og/pve.lua',
     'game/scripts/vscripts/og/wire.lua',
@@ -79,7 +85,7 @@ def check_compiler_outputs(root):
 def package(root, out, workshop):
     if out.exists() or out.is_symlink():
         raise ValueError(f'Not overwriting {out}')
-    names = set(RUNTIME)
+    names: set[str] = set(RUNTIME)
     names.update(('workshop/cover.svg','workshop/cover.png','workshop/listing.md'))
 
     if workshop:

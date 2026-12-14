@@ -1,6 +1,7 @@
 import { reloadable } from './lib/tstl-utils';
 import { cards, heroes } from './og/catalog';
 import { Combat } from './og/combat';
+import { EngineDuel } from './og/combat_engine';
 import { Match, Seat } from './og/match';
 import { parse } from './og/wire';
 
@@ -30,6 +31,7 @@ export class GameMode {
         GameRules.SetPreGameTime(0);
         GameRules.SetHeroRespawnEnabled(false);
         const mode = GameRules.GetGameModeEntity();
+        EngineDuel.install();
         mode.SetCustomGameForceHero('npc_dota_hero_wisp');
         mode.SetFogOfWarDisabled(true);
         mode.SetExecuteOrderFilter(event=>event.issuer_player_id_const < 0,this);
