@@ -18,7 +18,7 @@ export function subscribe(core: Core, owner: number, rule: Trigger, fire: (event
         if (rule.when && !rule.when(event)) return;
         seen[event.chainId] = true;
         core.stats.count(owner,rule.id,'attempts',1);
-        if (!core.roll(rule.chance ?? 1)) return;
+        if (!core.roll(core.value(owner,'procChance',rule.chance ?? 1))) return;
         uses++;
         ready = core.now + (rule.cooldown ?? 0);
         core.stats.count(owner,rule.id,'procs',1);
@@ -26,8 +26,15 @@ export function subscribe(core: Core, owner: number, rule: Trigger, fire: (event
     });
 }
 
-interface Passive { id: string; school: School; level: number; stat: string; value: number; hostile?: boolean }
+interface Passive { id: string; school: School; level: number; stat: string; value: number; hostile?: boolean; factor?: number }
 const passives: Passive[] = [
+    {id:'salt',school:'ember',level:3,stat:'healReduction',value:0.4,hostile:true},
+    {id:'crack',school:'ember',level:3,stat:'shieldPower',value:0,factor:0.75,hostile:true},
+    {id:'mist',school:'tide',level:3,stat:'magicalReduction',value:0.2},
+    {id:'wash',school:'tide',level:3,stat:'periodicReduction',value:0.2},
+    {id:'ground',school:'stone',level:3,stat:'critChance',value:0,factor:0.5,hostile:true},
+    {id:'pin',school:'stone',level:3,stat:'evasion',value:0,factor:0.5,hostile:true},
+    {id:'static',school:'storm',level:3,stat:'procChance',value:0,factor:0.75,hostile:true},
     {id:'highwire',school:'storm',level:2,stat:'critChance',value:0.22},
     {id:'slipstream',school:'storm',level:2,stat:'evasion',value:0.12},
     {id:'brine',school:'tide',level:2,stat:'lifesteal',value:0.2},
@@ -42,7 +49,7 @@ export function equip(engine: EngineDuel, unit: CDOTA_BaseNPC, enemy: CDOTA_Base
     const owner = unit.entindex(), target = enemy.entindex();
     const live = () => member(unit)?.duel === engine && member(enemy)?.duel === engine && unit.IsAlive() && enemy.IsAlive();
     for (const p of passives) {
-        if (available(levels,p.school,p.level)) core.add(p.hostile ? target : owner,p.stat,p.id,p.value);
+        if (available(levels,p.school,p.level)) core.add(p.hostile ? target : owner,p.stat,p.id,p.value,0,undefined,p.factor,owner);
     }
     let next = 0, left = 0;
     if (available(levels,'ember',kiln.level)) {

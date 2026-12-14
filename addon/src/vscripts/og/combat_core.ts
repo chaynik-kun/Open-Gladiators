@@ -46,7 +46,7 @@ export interface DamageContext extends Hit {
 }
 
 interface Effect {
-    actor: number; stat: string; source: string; flat: number; percent: number; expires?: number; factor: number;
+    actor: number; stat: string; source: string; flat: number; percent: number; expires?: number; factor: number; owner?: number;
 }
 
 export class Core {
@@ -68,7 +68,8 @@ export class Core {
         const id = `${this.duel}:${this.round}:hit:${++this.serial}`;
         const semantics = resolve(hit, this.rules);
         const amp = this.value(hit.attacker, 'damageAmp', 0) + this.value(hit.attacker, hit.kind + 'Amp', 0);
-        const reduction = this.value(hit.target, 'damageReduction', 0) + this.value(hit.target, hit.kind + 'Reduction', 0);
+        const reduction = this.value(hit.target, 'damageReduction', 0) + this.value(hit.target, hit.kind + 'Reduction', 0)
+            + (semantics.periodic ? this.value(hit.target,'periodicReduction',0) : 0);
         const critical = (hit.nativeCrit === true && hit.kind !== 'loss') || (semantics.rules.crit && this.rollCrit(hit));
         const multiplier = critical && !hit.nativeCrit
             ? Math.max(1, this.value(hit.attacker, 'critMultiplier', hit.baseMultiplier ?? 2)) : 1;
@@ -138,6 +139,10 @@ export class Core {
         if (this.ended) return;
         const amount = Math.max(0, actual);
         const blocked = Math.max(0, this.amplified(actor, requested) - adjusted);
+        const counter = this.effects.find(e => e.actor === target && e.stat === 'healReduction' && e.owner !== undefined);
+        if (counter?.owner !== undefined && blocked > 0 && this.value(target,'healReduction',0) === counter.flat) {
+            this.stats.count(counter.owner,counter.source,'blockedHealing',blocked);
+        }
         const overheal = Math.max(0, adjusted - amount);
         this.stats.count(actor, source, 'requested', requested);
         this.stats.count(actor, source, 'adjusted', adjusted);
@@ -255,6 +260,8 @@ export class Core {
 
     gain(target: number, source: string, amount: number, expires: number, priority?: number, kinds?: Kind[]): void {
         if (this.ended || amount <= 0 || expires <= this.now) return;
+        amount = this.value(target,'shieldPower',amount);
+        if (amount <= 0) return;
         const old = this.shields.find(s => s.target === target && s.source === source);
         if (old) {
             old.amount += amount;
@@ -311,9 +318,9 @@ export class Core {
         this.effects = this.effects.filter(e => e.expires === undefined || e.expires > this.now);
     }
 
-    add(actor: number, stat: string, source: string, flat: number, percent = 0, expires?: number, factor = 1): void {
+    add(actor: number, stat: string, source: string, flat: number, percent = 0, expires?: number, factor = 1, owner?: number): void {
         if (this.ended || (expires !== undefined && expires <= this.now)) return;
-        this.effects.push({ actor, stat, source, flat, percent, expires, factor });
+        this.effects.push({ actor, stat, source, flat, percent, expires, factor, owner });
     }
 
     remove(actor: number, source: string): void {

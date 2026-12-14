@@ -89,3 +89,17 @@ do
     c.bus:on('ON_BLOCK',function(_,event) blocked=event.data.amount end)
     e:hit(b,a,'probe',80,'physical');assert(math.abs(blocked-10)<0.001);e:finish()
 end
+local E3={cinder=1,flare=1,igneous_edge=1}
+local T3={spring=1,undertow=1,riptide=1}
+local S3={spark=1,gale=1,windstep=1}
+local R3={rampart=1,shard=1,faultline=1}
+do
+    local e,a,b,c=setup(E3,T3)
+    b.hp=400;e:heal(b,'test',100);assert(b.hp==460)
+    e:shield(b,'test',100,now+2);e:hit(a,b,'probe',100,'pure');assert(b.hp==435)
+    assert(e:hit(a,b,'dot',100,'magical','proc',{'periodic'})==45)
+    assert(c.stats.actors[11].sources.salt.blockedHealing==40);e:finish()
+    e,a,b,c=setup(S3,R3)
+    assert(c:value(11,'critChance',0)==0.11 and c:value(11,'evasion',0)==0.06)
+    assert(c:value(12,'procChance',1)==0.75);e:finish()
+end
