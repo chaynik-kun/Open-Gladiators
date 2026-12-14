@@ -1,0 +1,572 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Open Gladiators catalog v1",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {"const": 1},
+    "revision": {"type": "string", "minLength": 1},
+    "collections": {
+      "type": "object",
+      "properties": {
+        "damage_types": {
+          "type": "object",
+          "propertyNames": {"$ref": "#/$defs/localId"},
+          "additionalProperties": {"$ref": "#/$defs/damageType"}
+        },
+        "combat_events": {
+          "type": "object",
+          "propertyNames": {"$ref": "#/$defs/localId"},
+          "additionalProperties": {"$ref": "#/$defs/combatEvent"}
+        },
+        "elements": {
+          "type": "object",
+          "propertyNames": {"$ref": "#/$defs/localId"},
+          "additionalProperties": {"$ref": "#/$defs/element"}
+        },
+        "card_rarities": {
+          "type": "object",
+          "propertyNames": {"$ref": "#/$defs/localId"},
+          "additionalProperties": {"$ref": "#/$defs/cardRarity"}
+        },
+        "card_pool": {
+          "type": "object",
+          "propertyNames": {"$ref": "#/$defs/localId"},
+          "additionalProperties": {"$ref": "#/$defs/cardPool"}
+        },
+        "abilities": {
+          "type": "object",
+          "propertyNames": {"$ref": "#/$defs/localId"},
+          "additionalProperties": {"$ref": "#/$defs/ability"}
+        },
+        "gladiators": {
+          "type": "object",
+          "propertyNames": {"$ref": "#/$defs/localId"},
+          "additionalProperties": {"$ref": "#/$defs/gladiator"}
+        },
+        "talents": {
+          "type": "object",
+          "propertyNames": {"$ref": "#/$defs/localId"},
+          "additionalProperties": {"$ref": "#/$defs/talent"}
+        },
+        "items": {
+          "type": "object",
+          "propertyNames": {"$ref": "#/$defs/localId"},
+          "additionalProperties": {"$ref": "#/$defs/item"}
+        },
+        "artifacts": {
+          "type": "object",
+          "propertyNames": {"$ref": "#/$defs/localId"},
+          "additionalProperties": {"$ref": "#/$defs/artifact"}
+        },
+        "round_schedule": {
+          "type": "object",
+          "propertyNames": {"$ref": "#/$defs/localId"},
+          "additionalProperties": {"$ref": "#/$defs/roundSchedule"}
+        },
+        "neutral_creeps": {
+          "type": "object",
+          "propertyNames": {"$ref": "#/$defs/localId"},
+          "additionalProperties": {"$ref": "#/$defs/neutralCreep"}
+        },
+        "economy": {
+          "type": "object",
+          "propertyNames": {"$ref": "#/$defs/localId"},
+          "additionalProperties": {"$ref": "#/$defs/economy"}
+        },
+        "mechanics": {
+          "type": "object",
+          "propertyNames": {"$ref": "#/$defs/localId"},
+          "additionalProperties": {"$ref": "#/$defs/mechanic"}
+        },
+        "tutorials": {
+          "type": "object",
+          "propertyNames": {"$ref": "#/$defs/localId"},
+          "additionalProperties": {"$ref": "#/$defs/tutorial"}
+        }
+      },
+      "required": [
+        "damage_types",
+        "combat_events",
+        "elements",
+        "card_rarities",
+        "card_pool",
+        "abilities",
+        "gladiators",
+        "talents",
+        "items",
+        "artifacts",
+        "round_schedule",
+        "neutral_creeps",
+        "economy",
+        "mechanics",
+        "tutorials"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": ["schemaVersion", "revision", "collections"],
+  "additionalProperties": false,
+  "$defs": {
+    "localId": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$", "maxLength": 64},
+    "textKey": {"type": "string", "pattern": "^#[A-Za-z][A-Za-z0-9_]*$"},
+    "asset": {
+      "type": "object",
+      "properties": {"origin": {"enum": ["DOTA_BASE", "PROJECT"]}, "path": {"type": "string", "minLength": 1}},
+      "required": ["origin", "path"],
+      "additionalProperties": false
+    },
+    "confirmation": {"enum": ["CONFIRMED", "PARTIAL", "HYPOTHESIS", "CUSTOM_RULE", "UNKNOWN"]},
+    "evidence": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "enum": [
+            "OWNER_REQUIREMENT",
+            "LOCAL_CODE",
+            "OBSERVATION",
+            "PUBLIC_GUIDE",
+            "ENGINE_REFERENCE",
+            "PROJECT_DECISION"
+          ]
+        },
+        "locator": {"type": "string", "minLength": 1},
+        "scope": {"type": "string", "minLength": 1}
+      },
+      "required": ["kind", "locator", "scope"],
+      "additionalProperties": false
+    },
+    "parameter": {
+      "type": "object",
+      "properties": {
+        "value": {"type": ["number", "string", "boolean"]},
+        "unit": {"$ref": "#/$defs/localId"}
+      },
+      "required": ["value"],
+      "additionalProperties": false
+    },
+    "parameters": {
+      "type": "object",
+      "propertyNames": {"$ref": "#/$defs/localId"},
+      "additionalProperties": {"$ref": "#/$defs/parameter"}
+    },
+    "capture": {
+      "type": "object",
+      "properties": {
+        "confirmation": {"$ref": "#/$defs/confirmation"},
+        "implementation": {"enum": ["NOT_STARTED", "PARTIAL", "IMPLEMENTED"]},
+        "testing": {"enum": ["NOT_TESTED", "PARTIAL", "PASS", "FAIL", "BLOCKED"]},
+        "sources": {"type": "array", "items": {"$ref": "#/$defs/evidence"}, "uniqueItems": true, "minItems": 1},
+        "testRefs": {"type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true},
+        "claims": {
+          "type": "object",
+          "propertyNames": {"pattern": "^/(?:[^~/]|~[01])*(?:/(?:[^~/]|~[01])*)*$"},
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "confirmation": {"$ref": "#/$defs/confirmation"},
+              "sources": {"type": "array", "items": {"$ref": "#/$defs/evidence"}, "uniqueItems": true, "minItems": 1}
+            },
+            "required": ["confirmation", "sources"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["confirmation", "implementation", "testing", "sources"],
+      "additionalProperties": false
+    },
+    "entry": {
+      "type": "object",
+      "properties": {
+        "name": {"$ref": "#/$defs/textKey"},
+        "description": {"$ref": "#/$defs/textKey"},
+        "icon": {"$ref": "#/$defs/asset"},
+        "rarity": {"type": "string", "pattern": "^card_rarities:[a-z][a-z0-9_]*$"},
+        "elements": {
+          "type": "array",
+          "items": {"type": "string", "pattern": "^elements:[a-z][a-z0-9_]*$"},
+          "uniqueItems": true
+        },
+        "levels": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "rank": {"type": "integer", "minimum": 1},
+              "parameters": {"$ref": "#/$defs/parameters"},
+              "description": {"$ref": "#/$defs/textKey"}
+            },
+            "required": ["rank", "parameters"],
+            "additionalProperties": false
+          },
+          "minItems": 1
+        },
+        "parameters": {"$ref": "#/$defs/parameters"},
+        "provenance": {"$ref": "#/$defs/capture"},
+        "availability": {"enum": ["RESEARCH", "ATLAS_ONLY", "PLAYABLE"]}
+      },
+      "required": ["name", "description", "provenance", "availability"]
+    },
+    "effectBinding": {
+      "type": "object",
+      "properties": {
+        "handler": {"$ref": "#/$defs/localId"},
+        "events": {
+          "type": "array",
+          "items": {"type": "string", "pattern": "^combat_events:[a-z][a-z0-9_]*$"},
+          "uniqueItems": true
+        },
+        "damageTypes": {
+          "type": "array",
+          "items": {"type": "string", "pattern": "^damage_types:[a-z][a-z0-9_]*$"},
+          "uniqueItems": true
+        }
+      },
+      "required": ["handler"],
+      "additionalProperties": false
+    },
+    "model": {
+      "type": "object",
+      "properties": {
+        "mode": {"enum": ["BODY_ONLY", "CREATURE_WEARABLES", "STOCK_HERO_PROXY", "STOCK_HERO_ACTOR"]},
+        "body": {"$ref": "#/$defs/asset"},
+        "stockUnit": {"$ref": "#/$defs/localId"},
+        "wearables": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "slot": {"$ref": "#/$defs/localId"},
+              "asset": {"$ref": "#/$defs/asset"},
+              "attachment": {"$ref": "#/$defs/localId"}
+            },
+            "required": ["slot", "asset"],
+            "additionalProperties": false
+          }
+        },
+        "animations": {
+          "type": "object",
+          "propertyNames": {"$ref": "#/$defs/localId"},
+          "additionalProperties": {"$ref": "#/$defs/localId"}
+        },
+        "attackSound": {"type": "string", "minLength": 1},
+        "attackEffects": {"type": "array", "items": {"$ref": "#/$defs/asset"}, "uniqueItems": true}
+      },
+      "required": ["mode"],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {"properties": {"mode": {"enum": ["BODY_ONLY", "CREATURE_WEARABLES"]}}},
+          "then": {"required": ["body"]}
+        },
+        {
+          "if": {"properties": {"mode": {"const": "CREATURE_WEARABLES"}}},
+          "then": {"required": ["wearables"], "properties": {"wearables": {"minItems": 1}}}
+        },
+        {
+          "if": {"properties": {"mode": {"enum": ["STOCK_HERO_PROXY", "STOCK_HERO_ACTOR"]}}},
+          "then": {"required": ["stockUnit"]}
+        }
+      ]
+    },
+    "threshold": {
+      "type": "object",
+      "properties": {
+        "at": {"type": "integer", "minimum": 1},
+        "bonus": {"type": "string", "pattern": "^mechanics:[a-z][a-z0-9_]*$"},
+        "unlocks": {
+          "type": "array",
+          "items": {"type": "string", "pattern": "^card_rarities:[a-z][a-z0-9_]*$"},
+          "uniqueItems": true
+        }
+      },
+      "required": ["at", "bonus"],
+      "additionalProperties": false
+    },
+    "poolMember": {
+      "type": "object",
+      "properties": {
+        "ability": {"type": "string", "pattern": "^abilities:[a-z][a-z0-9_]*$"},
+        "copies": {"type": "integer", "minimum": 1},
+        "weight": {"type": "number", "exclusiveMinimum": 0}
+      },
+      "required": ["ability", "copies"],
+      "additionalProperties": false
+    },
+    "scheduleStage": {
+      "type": "object",
+      "properties": {
+        "kind": {"enum": ["PVP", "PVE", "ARTIFACT_CHOICE", "ITEM_CHOICE", "ABILITY_BUILDER"]},
+        "opponent": {"type": "string", "pattern": "^neutral_creeps:[a-z][a-z0-9_]*$"},
+        "optionCount": {"type": "integer", "minimum": 1},
+        "pickCount": {"type": "integer", "minimum": 1}
+      },
+      "required": ["kind"],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {"properties": {"kind": {"const": "PVE"}}},
+          "then": {"required": ["opponent"]},
+          "else": {"not": {"required": ["opponent"]}}
+        },
+        {
+          "if": {"properties": {"kind": {"enum": ["ARTIFACT_CHOICE", "ITEM_CHOICE"]}}},
+          "then": {"dependentRequired": {"optionCount": ["pickCount"], "pickCount": ["optionCount"]}},
+          "else": {"not": {"anyOf": [{"required": ["optionCount"]}, {"required": ["pickCount"]}]}}
+        }
+      ]
+    },
+    "damageType": {
+      "allOf": [
+        {"$ref": "#/$defs/entry"},
+        {
+          "type": "object",
+          "properties": {
+            "engineType": {"enum": ["PHYSICAL", "MAGICAL", "PURE"]},
+            "resolution": {"enum": ["ENGINE_DAMAGE", "HEALTH_LOSS"]}
+          },
+          "required": ["resolution"]
+        },
+        {
+          "if": {"properties": {"resolution": {"const": "ENGINE_DAMAGE"}}},
+          "then": {"required": ["engineType"]},
+          "else": {"not": {"required": ["engineType"]}}
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "combatEvent": {
+      "allOf": [
+        {"$ref": "#/$defs/entry"},
+        {"type": "object", "properties": {"payloadContract": {"$ref": "#/$defs/localId"}}}
+      ],
+      "unevaluatedProperties": false
+    },
+    "element": {
+      "allOf": [
+        {"$ref": "#/$defs/entry"},
+        {
+          "type": "object",
+          "properties": {
+            "thresholds": {"type": "array", "items": {"$ref": "#/$defs/threshold"}},
+            "mechanic": {"type": "string", "pattern": "^mechanics:[a-z][a-z0-9_]*$"},
+            "counters": {
+              "type": "array",
+              "items": {"type": "string", "pattern": "^abilities:[a-z][a-z0-9_]*$"},
+              "uniqueItems": true
+            },
+            "synergies": {
+              "type": "array",
+              "items": {"type": "string", "pattern": "^elements:[a-z][a-z0-9_]*$"},
+              "uniqueItems": true
+            }
+          }
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "cardRarity": {
+      "allOf": [
+        {"$ref": "#/$defs/entry"},
+        {
+          "type": "object",
+          "properties": {
+            "sortOrder": {"type": "integer", "minimum": 0},
+            "colorToken": {"$ref": "#/$defs/localId"},
+            "basePriceGold": {"type": "integer", "minimum": 0},
+            "unlockedBy": {"type": "string", "pattern": "^mechanics:[a-z][a-z0-9_]*$"}
+          },
+          "required": ["sortOrder", "colorToken"]
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "cardPool": {
+      "allOf": [
+        {"$ref": "#/$defs/entry"},
+        {
+          "type": "object",
+          "properties": {
+            "members": {"type": "array", "items": {"$ref": "#/$defs/poolMember"}, "minItems": 1},
+            "drawRule": {"type": "string", "pattern": "^mechanics:[a-z][a-z0-9_]*$"},
+            "returnRule": {"type": "string", "pattern": "^mechanics:[a-z][a-z0-9_]*$"}
+          },
+          "required": ["members"]
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "ability": {
+      "allOf": [
+        {"$ref": "#/$defs/entry"},
+        {
+          "type": "object",
+          "properties": {
+            "kind": {"enum": ["CARD", "GLADIATOR_PASSIVE", "GLADIATOR_ULTIMATE", "OTHER"]},
+            "binding": {"$ref": "#/$defs/effectBinding"},
+            "priceOverrideGold": {"type": "integer", "minimum": 0}
+          },
+          "required": ["kind"]
+        },
+        {
+          "if": {"properties": {"kind": {"const": "CARD"}}},
+          "then": {"required": ["rarity"]},
+          "else": {"not": {"anyOf": [{"required": ["rarity"]}, {"required": ["priceOverrideGold"]}]}}
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "gladiator": {
+      "allOf": [
+        {"$ref": "#/$defs/entry"},
+        {
+          "type": "object",
+          "properties": {
+            "baseStats": {"$ref": "#/$defs/parameters"},
+            "passive": {"type": "string", "pattern": "^abilities:[a-z][a-z0-9_]*$"},
+            "ultimate": {"type": "string", "pattern": "^abilities:[a-z][a-z0-9_]*$"},
+            "talents": {
+              "type": "array",
+              "items": {"type": "string", "pattern": "^talents:[a-z][a-z0-9_]*$"},
+              "uniqueItems": true
+            },
+            "model": {"$ref": "#/$defs/model"}
+          }
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "talent": {
+      "allOf": [
+        {"$ref": "#/$defs/entry"},
+        {
+          "type": "object",
+          "properties": {
+            "unlockRule": {"type": "string", "pattern": "^mechanics:[a-z][a-z0-9_]*$"},
+            "binding": {"$ref": "#/$defs/effectBinding"}
+          }
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "item": {
+      "allOf": [
+        {"$ref": "#/$defs/entry"},
+        {
+          "type": "object",
+          "properties": {
+            "execution": {"enum": ["NATIVE_PASSIVE", "NATIVE_AUTOCAST", "ADAPTED"]},
+            "stockItem": {"$ref": "#/$defs/localId"},
+            "binding": {"$ref": "#/$defs/effectBinding"}
+          }
+        },
+        {
+          "if": {
+            "required": ["execution"],
+            "properties": {"execution": {"enum": ["NATIVE_PASSIVE", "NATIVE_AUTOCAST"]}}
+          },
+          "then": {"required": ["stockItem"]}
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "artifact": {
+      "allOf": [
+        {"$ref": "#/$defs/entry"},
+        {
+          "type": "object",
+          "properties": {
+            "role": {"enum": ["COMBAT", "ECONOMY", "ELEMENT", "PROC", "SHOP", "UPGRADE", "OTHER"]},
+            "binding": {"$ref": "#/$defs/effectBinding"}
+          },
+          "required": ["role"]
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "roundSchedule": {
+      "allOf": [
+        {"$ref": "#/$defs/entry"},
+        {
+          "type": "object",
+          "properties": {
+            "firstRound": {"type": "integer", "minimum": 1},
+            "lastRound": {"type": "integer", "minimum": 1},
+            "stages": {"type": "array", "items": {"$ref": "#/$defs/scheduleStage"}, "minItems": 1}
+          },
+          "required": ["firstRound", "stages"]
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "neutralCreep": {
+      "allOf": [
+        {"$ref": "#/$defs/entry"},
+        {
+          "type": "object",
+          "properties": {
+            "baseStats": {"$ref": "#/$defs/parameters"},
+            "abilities": {
+              "type": "array",
+              "items": {"type": "string", "pattern": "^abilities:[a-z][a-z0-9_]*$"},
+              "uniqueItems": true
+            },
+            "model": {"$ref": "#/$defs/model"},
+            "level": {"type": "integer", "minimum": 1}
+          }
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "economy": {
+      "allOf": [
+        {"$ref": "#/$defs/entry"},
+        {
+          "type": "object",
+          "properties": {
+            "initialGold": {"type": "integer", "minimum": 0},
+            "roundIncomeGold": {"type": "integer", "minimum": 0},
+            "offerCount": {"type": "integer", "minimum": 1},
+            "rerollPriceGold": {"type": "integer", "minimum": 0},
+            "pool": {"type": "string", "pattern": "^card_pool:[a-z][a-z0-9_]*$"},
+            "incomeRule": {"type": "string", "pattern": "^mechanics:[a-z][a-z0-9_]*$"},
+            "interestRule": {"type": "string", "pattern": "^mechanics:[a-z][a-z0-9_]*$"},
+            "saleRule": {"type": "string", "pattern": "^mechanics:[a-z][a-z0-9_]*$"},
+            "lockingRule": {"type": "string", "pattern": "^mechanics:[a-z][a-z0-9_]*$"}
+          }
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "catalogRef": {
+      "type": "string",
+      "pattern": "^(?:damage_types|combat_events|elements|card_rarities|card_pool|abilities|gladiators|talents|items|artifacts|round_schedule|neutral_creeps|economy|mechanics|tutorials):[a-z][a-z0-9_]*$"
+    },
+    "mechanic": {
+      "allOf": [
+        {"$ref": "#/$defs/entry"},
+        {
+          "type": "object",
+          "properties": {
+            "related": {"type": "array", "items": {"$ref": "#/$defs/catalogRef"}, "uniqueItems": true},
+            "binding": {"$ref": "#/$defs/effectBinding"}
+          }
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "tutorial": {
+      "allOf": [
+        {"$ref": "#/$defs/entry"},
+        {
+          "type": "object",
+          "properties": {
+            "steps": {"type": "array", "items": {"$ref": "#/$defs/textKey"}, "minItems": 1},
+            "related": {"type": "array", "items": {"$ref": "#/$defs/catalogRef"}, "uniqueItems": true}
+          },
+          "required": ["steps"]
+        }
+      ],
+      "unevaluatedProperties": false
+    }
+  }
+}
