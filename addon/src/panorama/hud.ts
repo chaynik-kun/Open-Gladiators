@@ -33,7 +33,7 @@ function ogSend(kind: string,key?: string,slot?: number): void {
     const payload: {kind:string;seq:number;key?:string;slot?:number;rev?:number} = {kind,seq:++ogSequence};
     if (key !== undefined) payload.key = key;
     if (slot !== undefined) payload.slot = slot;
-    if (kind === 'buy' || kind === 'reroll') payload.rev = ogPrivate.rev;
+    if (kind !== 'pick' && kind !== 'altar') payload.rev = ogPrivate.rev;
     GameEvents.SendCustomGameEventToServer('og_command',payload);
 }
 function ogChoice(parent: Panel,g: OgGladiator): void {
@@ -54,7 +54,7 @@ function ogImage(parent: Panel,path: string,style: string): void {
 function ogPortrait(parent: Panel,hero: string,style: string): void {
     if (/^[a-z_]+$/.test(hero)) ogImage(parent,`heroes/icons/npc_dota_hero_${hero}`,style);
 }
-function ogCardName(c: OgCard): string {
+function ogCardName(c: Pick<OgCard,'key' | 'effect'>): string {
     if (c.effect === 'native') {
         const token = '#DOTA_Tooltip_ability_'+c.key;
         const localized = $.Localize(token);
@@ -65,13 +65,15 @@ function ogCardName(c: OgCard): string {
 function ogCard(parent: Panel,c: OgCard,slot: number,level: number): void {
     const card = $.CreatePanel('Button',parent,'');
     card.AddClass('OgCard');
+    card.AddClass(`rarity-${c.rarity}`);
     card.AddClass(`school-${c.school}`);
     const icon=c.effect === 'native' ? c.key : ogIcons[c.school];
     if (icon) ogImage(card,`spellicons/${icon}`,'OgCardIcon');
     ogChild(card,ogCardName(c),'OgCardName');
-    ogChild(card,`${ogText(c.school)} · ${ogText('rarity_'+c.rarity)}`,'OgCardMeta');
+    const tags=Object.keys(c.tags).map(i=>ogText(c.tags[Number(i)])).join(' / ');
+    ogChild(card,`${tags} · ${ogText('rarity_'+c.rarity)}`,'OgCardMeta');
     ogChild(card,c.effect === 'native' ? ogText(c.key+'_effect') : `${ogText(c.effect)} ${c.value}` + (c.cooldown ? ` · ${c.mana} MP · ${c.cooldown}s` : ''),'OgCardDetail');
-    if (level > 0) ogChild(card,`${ogText('level')} ${level}`,'OgCardMeta');
+    ogChild(card,`${ogText('level')} ${level}/${c.maxLevel}`,'OgCardMeta');
     ogChild(card,`${c.price} ${ogText('gold')}`,'OgPrice');
     card.SetPanelEvent('onactivate',()=>ogSend('buy',undefined,slot));
 }
@@ -90,8 +92,8 @@ function ogRender(): void {
     const round=state?.round ?? 0;
     ogLabel('#OgPhase',ogText(phase));
     ogLabel('#OgRound',round ? `${ogText('round')} ${round}` : 'Open Gladiators');
-    ogLabel('#OgGold',`${ogText('gold')}: ${self?.gold ?? '—'}`);
-    ogLabel('#OgIdentity', self?.hero ? ogText(self.hero) : ogText('no_pick'));
+    ogLabel('#OgGold',`${ogText('gold')}: ${self?.gold ?? '—'} · ${ogText('bank')} +${self?.bank ?? '—'}`);
+    ogLabel('#OgIdentity', self?.hero ? `${ogText(self.hero)} · ${ogText('level')} ${self.progression.gladiatorLevel}` : ogText('no_pick'));
     const offers=$('#OgOffers');
     const actions=$('#OgActions');
     const build=$('#OgBuild');
@@ -104,7 +106,7 @@ function ogRender(): void {
     const players = state?.players ?? {};
     const seat = self ? players[self.id+1] : undefined;
     ogLabel('#OgPrompt',phase === 'selection' ? ogText(self?.hero ? 'picked_prompt' : 'pick_prompt') :
-        phase === 'prepare' && seat && seat.hp > 0 ? ogText('shop_prompt') : '');
+        phase === 'prepare' && seat && seat.hp > 0 ? ogText('shop_prompt') + (self?.locked ? ` · ${ogText('locked')}` : '') : '');
     ogLabel('#OgStatus',phase === 'finished' ? `${ogText('winner')}: ${ogName(state?.winner ?? -1)}` : seat && seat.hp <= 0 ? ogText('eliminated') : self && self.accepted === 0 ? ogText('rejected') : '');
     if (phase === 'selection' && self && ogCatalogue) {
         Object.keys(ogCatalogue.heroes).forEach(i=>ogChoice(offers,ogCatalogue!.heroes[Number(i)]));
@@ -113,29 +115,39 @@ function ogRender(): void {
         for (const [id,label] of [['all','all'],['skill','skills'],['item','items'],['artifact','artifacts']]) {
             ogButton(actions,ogText(label),()=>{ogFilter=id;ogRender();});
         }
-        ogButton(actions,`${ogText('reroll')} · 2`,()=>ogSend('reroll'));
-        Object.keys(self.offers ?? {}).forEach(i=>{
-            const c=self.offers[Number(i)];
-            if (ogFilter === 'all' || c.kind === ogFilter) ogCard(offers,c,Number(i),self.build?.[c.key] ?? 0);
-        });
+        const toggle=self.locked ? 'unlock' : 'lock';
+        ogButton(actions,ogText(toggle),()=>ogSend(toggle));
+        if (!self.locked) ogButton(actions,`${ogText('reroll')} · ${self.reroll}`,()=>ogSend('reroll'));
+        for (let slot=1;slot<=self.slots;slot++) {
+            const c=self.offers?.[slot];
+            if (c && (ogFilter === 'all' || c.kind === ogFilter)) ogCard(offers,c,slot,self.build?.[c.key] ?? 0);
+        }
     }
     for (const school of ogSchools) {
-        const selectable = self && !self.altar && phase === 'prepare' && seat && seat.hp > 0;
+        const active=state?.active?.[school] === 1;
+        const selectable = active && self && !self.altar && phase === 'prepare' && seat && seat.hp > 0;
         const row = $.CreatePanel(selectable ? 'Button' : 'Panel',schools,'');
         row.AddClass('OgSchool');
         if (selectable) row.SetPanelEvent('onactivate',()=>ogSend('altar',school));
         row.AddClass(`school-${school}`);
         if (self?.altar === school) row.AddClass('OgSelected');
         ogImage(row,`spellicons/${ogIcons[school]}`,'OgSchoolIcon');
-        ogChild(row,ogText(school),'OgSchoolName');
-        const count=Object.keys(self?.build ?? {}).filter(key=>self!.build[key]>0 && ogCatalogue?.cards?.[key]?.school===school).length;
-        ogChild(row,`${count} / ${count < 2 ? 2 : 3}`,'OgSchoolCount');
+        const info=$.CreatePanel('Panel',row,'');
+        info.AddClass('OgColumn');
+        if (!active) row.AddClass('OgDim');
+        const status=active ? 'active' : 'school_blocked';
+        ogChild(info,`${ogText(school)} · ${ogText(status)}`,'OgSchoolName');
+        const p=self?.progression;
+        if (active && p) {
+            const next=p.next?.[school] ?? ogText('max');
+            ogChild(info,`${p.levels[school]} / ${next} · ${ogText('bonus')} +${p.bonuses[school]} · ${ogText('rarity_'+p.rarities[school])}`,'OgSchoolCount');
+        }
     }
     Object.keys(self?.build ?? {}).forEach(key=>{
         const rank=self!.build[key];
-        const c=ogCatalogue?.cards?.[key];
-        const label=`${c ? ogCardName(c) : ogText(key)} · ${ogText('level')} ${rank}`;
-        if (phase === 'prepare' && seat && seat.hp > 0) ogButton(build,`${label}  /  ${ogText('sell')} ${c ? Math.floor(c.price/2) : ''}`,()=>ogSend('sell',key));
+        const c=self?.owned?.[key];
+        const label=`${c ? ogCardName(c) : ogText(key)} · ${ogText('level')} ${rank}/${c?.maxLevel ?? "—"}`;
+        if (phase === 'prepare' && seat && seat.hp > 0) ogButton(build,`${label}  /  ${ogText('sell')} ${c ? c.sell : ''}`,()=>ogSend('sell',key));
         else ogChild(build,label);
     });
     Object.keys(players).forEach(i=>{

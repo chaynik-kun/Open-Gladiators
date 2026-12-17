@@ -1,5 +1,5 @@
 import { reloadable } from './lib/tstl-utils';
-import { cards, heroes } from './og/catalog';
+import { card, heroes, rules } from './og/catalog';
 import { Combat } from './og/combat';
 import { EngineDuel } from './og/combat_engine';
 import { Match, Seat } from './og/match';
@@ -65,9 +65,8 @@ export class GameMode {
             const seat = this.seatFor(player.GetPlayerID());
             if (seat !== undefined && this.rateLimit(seat)) this.sendPrivate(seat,1);
         });
-        const catalogue: OgCatalogue = {heroes:{},cards:{}};
+        const catalogue: OgCatalogue = {heroes:{}};
         heroes.forEach((g,i)=>catalogue.heroes[i+1]=g);
-        for (const c of cards) catalogue.cards[c.id] = {...c,key:c.id};
         CustomNetTables.SetTableValue('og_match','catalogue',catalogue);
         this.publish();
         GameRules.GetGameModeEntity().SetContextThink('open_gladiators',()=>this.tick(),0.25);
@@ -136,6 +135,7 @@ export class GameMode {
                 this.match.seats().forEach(p=>this.camera(p,false));
                 this.combat.clear();
                 this.publishHistory();
+                this.match.seats().forEach(p=>this.sendPrivate(p.id,1));
                 if (this.match.winner !== undefined) {
                     GameRules.SetGameWinner(teams[this.match.winner]);
                     this.until = now;
@@ -185,7 +185,8 @@ export class GameMode {
     }
 
     private publish(): void {
-        const payload: OgPublic = {phase:this.blocked ? 'blocked' : this.match.phase,round:this.match.round,ends:this.until,winner:this.match.winner??-1,players:{}};
+        const payload: OgPublic = {phase:this.blocked ? 'blocked' : this.match.phase,round:this.match.round,ends:this.until,winner:this.match.winner??-1,players:{},active:{}};
+        for (const school of this.match.active) payload.active[school]=1;
         for (const p of this.match.seats()) payload.players[p.id+1]={id:p.id,hero:p.hero,hp:p.hp,wins:p.wins,losses:p.losses,bot:p.bot?1:0,connected:p.connected?1:0};
         CustomNetTables.SetTableValue('og_match','state',payload);
     }
@@ -202,12 +203,20 @@ export class GameMode {
         if (pid === undefined || !p) return;
         const player = PlayerResource.GetPlayer(pid);
         if (!player) return;
-        const payload: OgPrivate = {id,hero:p.hero,gold:p.gold,seq:p.seq,rev:p.rev,altar:p.altar??'',offers:{},build:{},accepted};
+        const payload: OgPrivate = {
+            id,hero:p.hero,gold:p.gold,seq:p.seq,rev:p.rev,altar:p.altar??'',accepted,
+            bank:p.economy.preview(),locked:p.shop.locked ? 1 : 0,progression:p.progression,
+            slots:rules.slots,reroll:rules.reroll,offers:{},build:{},owned:{}
+        };
         p.offers.forEach((key,i)=>{
-            const c=cards.find(x=>x.id===key);
+            const c=card(key);
             if (c) payload.offers[i+1]={...c,key};
         });
-        for (const key of Object.keys(p.build)) payload.build[key]=p.build[key]!;
+        for (const key of Object.keys(p.build)) {
+            payload.build[key]=p.build[key]!;
+            const c=card(key);
+            if (c) payload.owned[key]={key,effect:c.effect,maxLevel:c.maxLevel,sell:Math.floor(c.price*rules.sellRatio)};
+        }
         CustomGameEventManager.Send_ServerToPlayer(player,'og_private',payload);
     }
 }

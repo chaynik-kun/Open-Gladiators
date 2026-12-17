@@ -1,0 +1,28 @@
+package.path = './game/scripts/vscripts/?.lua;' .. package.path
+local pool = require('og.card_pool')
+local Pool = pool.Pool
+local newLua = require('lualib_bundle').__TS__New
+
+local p = newLua(Pool, 2)
+assert(p:free('cinder') == 2)
+assert(p:reserve('cinder', 'seat:0'))
+assert(p:reserved('cinder') == 1)
+assert(p:acquire('cinder', 'seat:0'))
+assert(p:owned('cinder') == 1)
+assert(not p:acquire('cinder', 'seat:0'))
+assert(p:returnOwned('cinder'))
+assert(p:free('cinder') == 2)
+assert(p:reserve('cinder', 'seat:1'))
+assert(p:reserve('cinder', 'seat:2'))
+assert(not p:reserve('cinder', 'seat:3'))
+assert(p:release('cinder', 'seat:1'))
+assert(p:release('cinder', 'seat:2'))
+assert(p:invariant())
+assert(not p:reserve('missing', 'seat:0'))
+assert(not p:release('cinder','seat:1') and not p:returnOwned('cinder'))
+assert(not pcall(newLua,Pool,-1))
+local shared = newLua(Pool)
+assert(shared:reserve('spring','a') and not shared:reserve('spring','a'))
+assert(not shared:acquire('spring','b') and not shared:release('spring','b'))
+assert(shared:release('spring','a') and shared:invariant())
+print('card_pool: PASS')

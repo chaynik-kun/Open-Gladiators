@@ -5,6 +5,8 @@
 /tools/*
 !/tools/README.md
 !/tools/hermes-mcp.example.yaml
+!/tools/ui-preview/
+!/tools/ui-preview/**
 
 node_modules/
 .venv/

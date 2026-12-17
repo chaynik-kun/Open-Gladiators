@@ -1,14 +1,19 @@
+import { rules } from './catalog';
 import { Request } from './match';
 
 export function parse(value: unknown): Request | undefined {
     if (typeof value !== 'object' || value === null) return;
     const r = value as Record<string, unknown>;
     if (!integer(r.seq, 1, 999999999)) return;
-    if (r.kind === 'buy' && integer(r.slot, 1, 5) && integer(r.rev, 1, 999999999)) {
+    if (r.kind === 'buy' && integer(r.slot, 1, rules.slots) && integer(r.rev, 1, 999999999)) {
         return {kind:r.kind,seq:r.seq,slot:r.slot,rev:r.rev};
     }
-    if (r.kind === 'reroll' && integer(r.rev, 1, 999999999)) return {kind:r.kind,seq:r.seq,rev:r.rev};
+    if ((r.kind === 'reroll' || r.kind === 'lock' || r.kind === 'unlock') && integer(r.rev, 1, 999999999)) return {kind:r.kind,seq:r.seq,rev:r.rev};
     if ((r.kind === 'pick' || r.kind === 'sell' || r.kind === 'altar') && typeof r.key === 'string' && r.key.length > 0 && r.key.length <= 32) {
+        if (r.kind === 'sell') {
+            if (!integer(r.rev, 1, 999999999)) return;
+            return {kind:r.kind,seq:r.seq,key:r.key,rev:r.rev};
+        }
         return {kind:r.kind,seq:r.seq,key:r.key};
     }
 }

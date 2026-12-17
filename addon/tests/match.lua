@@ -47,7 +47,7 @@ end
 local m = new()
 assert(not m:addHuman(8) and not m:addHuman(-1) and not m:addHuman(1.5))
 local player = enter(m)
-assert(player.gold == 10 and player.hero == 'sven')
+assert(player.gold == 400 and player.hero == 'sven')
 assert(not m:act(1, {kind='reroll', seq=1}))
 assert(not m:act(0, {kind='buy', seq=2, slot=1, rev=player.rev - 1}))
 assert(not m:act(0, {kind='buy', seq=2, slot=999, rev=player.rev}))
@@ -55,10 +55,10 @@ assert(not m:act(0, {kind='reroll', seq=1}))
 local offer = player.offers[1]
 local paid = catalog.card(nil, offer).price
 local request = {kind='buy', seq=2, slot=1, rev=player.rev}
-assert(m:act(0, request) and player.gold == 10 - paid and player.build[offer] == 1)
-assert(not m:act(0, request) and player.gold == 10 - paid)
-assert(m:act(0, {kind='reroll', seq=3, rev=player.rev}) and player.gold == 8 - paid)
-assert(m:act(0, {kind='sell', seq=4, key=offer}) and player.build[offer] == nil)
+assert(m:act(0, request) and player.gold == 400 - paid and player.build[offer] == 1)
+assert(not m:act(0, request) and player.gold == 400 - paid)
+assert(m:act(0, {kind='reroll', seq=3, rev=player.rev}) and player.gold == 380 - paid)
+assert(m:act(0, {kind='sell', seq=4, key=offer, rev=player.rev}) and player.build[offer] == nil)
 assert(m:act(0, {kind='altar', seq=5, key='tide'}) and not m:act(0, {kind='altar', seq=6, key='storm'}))
 assert(m:advance() and m.phase == 'battle')
 assert(not m:advance() and not m:act(0, {kind='reroll', seq=6, rev=player.rev}))

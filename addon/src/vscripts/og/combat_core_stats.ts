@@ -55,7 +55,7 @@ export class MatchStats {
         const player = this.players[seat] ??= {total:counters(), sources:{}} as Ledger;
         const row: Ledger = {total:counters(), sources:{}};
         const ledger = stats.actors[entity];
-        if (ledger) {
+        if (ledger !== undefined) {
             row.total = {...ledger.total};
             for (const field of Object.keys(row.total) as (keyof Totals)[]) player.total[field] += row.total[field];
             for (const id of Object.keys(ledger.sources)) {

@@ -126,11 +126,16 @@ assert(private[7].hero=='sven' and private[13].hero=='')
 local preview = cameras[7]
 assert(preview and preview.model=='models/heroes/sven/sven.vmdl','a confirmed pick immediately shows the selected hero in the lobby')
 now=26;think()
-assert(tables.state.phase=='prepare' and private[7].gold==10)
+local rules=require('og.catalog').rules
+assert(tables.state.phase=='prepare' and private[7].gold==rules.start)
+assert(tables.catalogue.cards==nil and next(tables.state.active))
+assert(private[7].locked==0 and private[7].bank>=0 and private[7].progression.gladiatorLevel>=1)
+local offer=assert(private[7].offers[1])
+assert(offer.tags[1] and offer.maxLevel>0 and private[7].slots==rules.slots)
 assert(cameras[7]==preview and not preview.removed,'the same preview persists through preparation')
 local rev=private[7].rev
 now=27;listeners.og_command(171,{PlayerID=13,kind='buy',seq=2,slot=1,rev=rev,price=0})
-assert(private[7].gold<10 and private[13].gold==10)
+assert(private[7].gold==rules.start-offer.price and private[13].gold==rules.start and private[7].owned[offer.key])
 local paid=private[7].gold
 now=28;listeners.og_command(171,{kind='buy',seq=2,slot=1,rev=rev})
 assert(private[7].gold==paid and private[7].accepted==0)

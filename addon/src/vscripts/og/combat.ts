@@ -94,6 +94,11 @@ export class Combat {
             const stat = c.effect === 'vigor' ? 'maxHealth' : c.effect === 'fury' ? 'attackDamage' : c.effect === 'pace' ? 'moveSpeed' : undefined;
             if (stat) engine.core.add(unit.entindex(),stat,c.id,c.value*level);
         }
+        const schoolBonus = seat?.progression?.bonuses[school ?? 'ember'] ?? 0;
+        if (schoolBonus > 0 && seat) {
+            engine.core.add(unit.entindex(),'maxHealth','school_bonus',schoolBonus * 25);
+            engine.core.add(unit.entindex(),'attackDamage','school_bonus',schoolBonus * 3);
+        }
         hp = engine.core.value(unit.entindex(),'maxHealth',hp);
         attack = engine.core.value(unit.entindex(),'attackDamage',attack);
         speed = engine.core.value(unit.entindex(),'moveSpeed',speed);

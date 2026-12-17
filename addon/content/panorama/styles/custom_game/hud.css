@@ -8,8 +8,8 @@
 #OgStatus { horizontal-align: center; margin-top: 68px; color: #ffd1aa; background-color: #111b29cc; }
 .OgScore, .OgElements, .OgLoadout { flow-children: down; }
 .OgScore { horizontal-align: left; width: 230px; margin: 80px 0px 0px 16px; }
-.OgElements { horizontal-align: right; width: 195px; margin: 80px 16px 0px 0px; }
-.OgLoadout { horizontal-align: right; vertical-align: bottom; width: 238px; margin: 0px 16px 24px 0px; background-color: #152942ed; border: 1px solid #597697; padding: 7px; }
+.OgElements { horizontal-align: right; width: 245px; margin: 80px 16px 0px 0px; }
+.OgLoadout { horizontal-align: right; vertical-align: bottom; width: 260px; margin: 0px 16px 24px 0px; background-color: #152942ed; border: 1px solid #597697; padding: 7px; }
 .OgHeading { color: #f0d398; font-weight: bold; margin-bottom: 5px; text-shadow: 1px 2px 3px 2 #08101b; }
 #OgPlayers, #OgSchools, #OgBuild, #OgHistory { width: 100%; }
 #OgHistory, #OgBuild { flow-children: down; max-height: 210px; overflow: squish scroll; }
@@ -26,7 +26,8 @@
 .OgSchool { min-height: 36px; }
 Button.OgSchool:hover { background-color: #304c70; }
 .OgSchool Label { vertical-align: center; margin: 0px 4px; }
-.OgSchool .OgSchoolName { width: fill-parent-flow(1); }
+.OgSchool .OgColumn { width: fill-parent-flow(1); }
+.OgSchool .OgSchoolName { font-size: 15px; }
 .OgSchool .OgSchoolCount { color: #c9dbef; font-size: 14px; }
 .OgSchoolIcon { width: 25px; height: 25px; vertical-align: center; }
 .OgLoadoutHeader { flow-children: right; width: 100%; margin-bottom: 5px; }
@@ -38,7 +39,7 @@ Button.OgSchool:hover { background-color: #304c70; }
 .OgFlow { horizontal-align: center; flow-children: right-wrap; }
 #OgOffers { width: 100%; }
 .OgCard, .OgChoice { flow-children: down; width: 19%; margin: 2px 0.5%; padding: 7px 5px; border: 1px solid #7d94ad; border-bottom: 2px solid #ab9468; background-color: gradient(linear, 0% 0%, 0% 100%, from(#304f72f9), to(#14243af8)); }
-.OgCard { width: 18.5%; height: 153px; }
+.OgCard { width: 32%; min-height: 165px; }
 .OgChoice { width: 15.65%; min-height: 67px; }
 .OgCard:hover, .OgChoice:hover { brightness: 1.35; }
 .OgCard Label, .OgChoice Label { horizontal-align: center; text-align: center; }
@@ -57,3 +58,9 @@ Button.OgSchool:hover { background-color: #304c70; }
 .OgHud .school-stone { border-left: 3px solid #c8b18a; }
 .OgHud .OgSelected { background-color: #36567a; border-color: #e7c982; }
 .OgDim { opacity: 0.45; }
+.OgCard.rarity-1 { border-bottom: 3px solid #c7d4df; }
+.OgCard.rarity-2 { border-bottom: 3px solid #bc83ff; }
+.OgCard.rarity-3 { border-bottom: 3px solid #ffab43; }
+.OgCard.rarity-1 .OgCardName { color: #c7d4df; }
+.OgCard.rarity-2 .OgCardName { color: #d0a7ff; }
+.OgCard.rarity-3 .OgCardName { color: #ffbd68; }

@@ -1,4 +1,8 @@
-import { card, cards, hero, heroes, School, schools } from './catalog';
+import { card, cards, hero, heroes, rules, School, schools } from './catalog';
+import { Pool } from './card_pool';
+import { Economy } from './economy';
+import { Progression, ProgressionState } from './progression';
+import { Shop } from './shop';
 
 export type Phase = 'lobby' | 'selection' | 'prepare' | 'battle' | 'finished';
 export interface Request { kind: string; seq: number; key?: string; slot?: number; rev?: number }
@@ -18,6 +22,9 @@ export interface Seat {
     altar?: School;
     offers: string[];
     build: Record<string, number | undefined>;
+    shop: Shop;
+    economy: Economy;
+    progression: ProgressionState & { levels: Record<string, number>; state?: ProgressionState };
 }
 export interface Duel { readonly id: number; readonly a: number; readonly b?: number; done: boolean; victor?: number }
 export interface Result { readonly round: number; readonly a: number; readonly b?: number; readonly victor?: number }
@@ -33,21 +40,28 @@ export class Match {
     public round = 0;
     public winner?: number;
     public duels: Duel[] = [];
-    public readonly history: Result[] = [];
+    public history: Result[] = [];
+    public readonly active: School[];
     private readonly players: Seat[] = [];
     private serial = 0;
+    private readonly pool = new Pool();
+    private readonly progression = new Progression();
     private seed: number;
 
     constructor(seed: number, private readonly size: number) {
         if (!position(size, 9) || size < 2) throw new Error('size must be 2..8');
         this.seed = Math.floor(Math.abs(seed)) % (MOD - 1) + 1;
+        this.active = schools.slice(0, rules.activeCount);
     }
 
     public seats(): Seat[] { return this.players.slice(); }
     public player(id: number): Seat | undefined { return this.players.find(p => p.id === id); }
     private random(): number { this.seed = roll(this.seed); return this.seed; }
     private insert(id: number, bot: boolean): void {
-        this.players.push({id,bot,connected:!bot,hero:'',hp:40,gold:10,wins:0,losses:0,rev:0,seq:0,shopSeed:this.random(),offers:[],build:{}});
+        const levels = {ember:0,tide:0,storm:0,stone:0};
+        const shop = new Shop(this.pool,id,this.seed,this.active);
+        const economy = new Economy(rules.start,rules.income,rules.rate,rules.cap);
+        this.players.push({id,bot,connected:!bot,hero:'',hp:40,gold:rules.start,wins:0,losses:0,rev:0,seq:0,shopSeed:this.random(),offers:shop.offers,build:{},shop,economy,progression:{...this.progression.calculate(levels),levels,state:this.progression.calculate(levels)}});
     }
     public addHuman(id: number): boolean {
         if (this.phase !== 'lobby' || !position(id, this.size) || this.player(id)) return false;
@@ -66,19 +80,7 @@ export class Match {
     }
 
     private shop(p: Seat): void {
-        let pool = cards.slice();
-        p.offers = [];
-        for (let slot = 0; slot < 5; slot++) {
-            p.shopSeed = roll(p.shopSeed);
-            const sample = p.shopSeed % 100;
-            const rarity = sample < Math.min(20, this.round * 2) ? 3 : sample < 38 + this.round ? 2 : 1;
-            const eligible = pool.filter(c => c.rarity === rarity);
-            const candidates = eligible.length === 0 ? pool : eligible;
-            p.shopSeed = roll(p.shopSeed);
-            const offer = candidates[p.shopSeed % candidates.length];
-            p.offers.push(offer.id);
-            pool = pool.filter(c => c.id !== offer.id);
-        }
+        p.shop.roll(p.progression.levels, this.round, p.altar);
         p.rev++;
     }
 
@@ -95,32 +97,44 @@ export class Match {
             p.hero = r.key; return true;
         }
         if (this.phase !== 'prepare') return false;
-        if (r.kind === 'reroll' && r.rev === p.rev && p.gold >= 2) {
-            p.gold -= 2; this.shop(p); return true;
+        if (r.kind === 'reroll' && r.rev === p.rev && p.economy.balance() >= rules.reroll) {
+            if (!p.economy.spend('reroll', r.seq, rules.reroll, this.round)) return false;
+            p.gold = p.economy.balance();
+            this.shop(p); return true;
         }
-        if (r.kind === 'buy' && r.rev === p.rev && r.slot !== undefined && position(r.slot-1, p.offers.length)) {
-            const offer = card(p.offers[r.slot-1]);
-            if (!offer || p.gold < offer.price) return false;
-            const count = p.build[offer.id] ?? 0;
-            if (count >= 3 || (count === 0 && Object.keys(p.build).length >= MAX_BUILD)) return false;
-            p.build[offer.id] = count + 1;
-            p.offers[r.slot-1] = '';
-            p.gold -= offer.price; p.rev++;
+        if (r.kind === 'lock' && r.rev === p.rev) { const ok = p.shop.lock(); if (ok) p.rev++; return ok; }
+        if (r.kind === 'unlock' && r.rev === p.rev) { const ok = p.shop.unlock(); if (ok) p.rev++; return ok; }
+        if (r.kind === 'buy' && r.rev === p.rev && r.slot !== undefined) {
+            const offer = p.offers[r.slot - 1];
+            const c = card(offer);
+            if (!c || p.economy.balance() < c.price || !c.tags.every(tag => this.active.includes(tag)) || !c.tags.some(tag => p.shop.rarityUnlocked(c.rarity, p.progression.levels[tag] ?? 0))) return false;
+            const count = p.build[c.id] ?? 0;
+            if (count >= c.maxLevel || (count === 0 && Object.keys(p.build).length >= rules.buildLimit)) return false;
+            if (!p.economy.spend('card_buy', r.seq, c.price, this.round) || !p.shop.buy(r.slot)) return false;
+            p.gold = p.economy.balance(); p.build[c.id] = count + 1; this.recalculate(p); p.rev++;
             return true;
         }
-        if (r.kind === 'sell' && r.key) {
-            const c = card(r.key);
-            const count = c && p.build[c.id];
-            if (!c || !count) return false;
-            p.gold += Math.floor(c.price / 2);
-            if (count === 1) delete p.build[c.id]; else p.build[c.id] = count - 1;
-            return true;
+        if (r.kind === 'sell' && r.key && r.rev === p.rev) {
+            const c = card(r.key), count = c && p.build[c.id];
+            if (!c || !count || !p.shop.sell(c.id) || !p.economy.credit('card_sell', r.seq, Math.floor(c.price * rules.sellRatio), this.round)) return false;
+            p.gold = p.economy.balance(); if (count === 1) delete p.build[c.id]; else p.build[c.id] = count - 1; this.recalculate(p); p.rev++; return true;
         }
         if (r.kind === 'altar' && p.altar === undefined) {
             const school = schools.find(s => s === r.key);
             if (school) { p.altar = school; return true; }
         }
         return false;
+    }
+
+    private recalculate(p: Seat): void {
+        const levels = {ember:0,tide:0,storm:0,stone:0};
+        for (const id of Object.keys(p.build)) {
+            const c = card(id);
+            const count = p.build[id] ?? 0;
+            if (!c) continue;
+            for (const tag of c.tags) levels[tag] += count;
+        }
+        p.progression = {...this.progression.calculate(levels),levels,state:this.progression.calculate(levels)};
     }
 
     private prepare(): void {
@@ -190,12 +204,17 @@ export class Match {
                     p.losses++;
                     p.hp = Math.max(0, p.hp - (duel.b === undefined ? 3 : 6 + Math.floor(this.round/3)));
                 }
-                p.gold += won ? 7 : 6;
+                p.economy.credit(won ? 'battle_win' : 'round_income', this.round * 100 + p.id, won ? rules.win : rules.income, this.round);
+                p.gold = p.economy.balance();
             }
+        }
+        for (const p of this.players) {
+            p.economy.bankInterest(this.round);
+            p.gold = p.economy.balance();
         }
         const living = this.players.filter(p => p.hp > 0);
         if (living.length <= 1 || this.round >= MAX_ROUND) {
-            const order = (living.length === 0 ? this.players.slice() : living).sort((a,b) => b.hp-a.hp || b.wins-a.wins || a.id-b.id);
+            const order = (living.length === 0 ? this.players.slice() : living).sort((a,b) => a.hp !== b.hp ? b.hp-a.hp : a.wins !== b.wins ? b.wins-a.wins : a.id-b.id);
             this.winner = order[0].id;
             this.phase = 'finished';
         } else this.prepare();
