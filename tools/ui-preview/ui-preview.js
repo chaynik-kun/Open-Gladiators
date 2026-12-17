@@ -1,14 +1,19 @@
 (function (root) {
   'use strict';
   var labels = {
-    ru: { title: 'Open Gladiators · Phase 4', note: 'Офлайн preview: это не нативный Panorama Dota 2 и не подтверждает работу в игре.', language: 'Язык', viewport: 'Экран', phase: 'Фаза', round: 'Раунд', arena: 'Арена · центр свободен', roster: 'Участники', build: 'Прогрессия и сборка', shop: 'Офферы магазина', sync: 'Синхронизация…', error: 'Ошибка сервера: слот устарел', delay: 'Задержка ответа', buy: 'Купить', ready: 'Готов', locked: 'Изменения заблокированы', phases: { select: 'Выбор', prepare: 'Подготовка', battle: 'Бой', result: 'Результат / награды' }, offers: ['Каменный удар', 'Искра бури', 'Вихревой выпад'], phaseHelp: { select: 'Выберите гладиатора и подтвердите выбор на сервере.', prepare: 'Офферы можно купить или зафиксировать до окончания таймера.', battle: 'Торговые действия недоступны; доступны бой и статистика.', result: 'Выберите одну награду из трёх после завершения PvE.' } },
-    en: { title: 'Open Gladiators · Phase 4', note: 'Offline preview: this is not native Dota 2 Panorama and does not prove in-game behavior.', language: 'Language', viewport: 'Viewport', phase: 'Phase', round: 'Round', arena: 'Arena · center kept clear', roster: 'Players', build: 'Progression and build', shop: 'Shop offers', sync: 'Synchronizing…', error: 'Server error: stale slot', delay: 'Response delay', buy: 'Buy', ready: 'Ready', locked: 'Mutations locked', phases: { select: 'Selection', prepare: 'Preparation', battle: 'Battle', result: 'Result / rewards' }, offers: ['Stone Strike', 'Storm Spark', 'Whirlwind Lunge'], phaseHelp: { select: 'Choose a gladiator and confirm the choice on the server.', prepare: 'Buy or lock offers before the timer ends.', battle: 'Shop mutations are disabled; battle and statistics remain available.', result: 'Choose one reward from three after PvE ends.' } }
+    ru: { title: 'Open Gladiators · Phase 5', note: 'Офлайн preview: это не нативный Panorama Dota 2 и не подтверждает работу в игре.', language: 'Язык', viewport: 'Экран', phase: 'Фаза', round: 'Раунд', arena: 'Арена · центр свободен', roster: 'Участники', build: 'Прогрессия и сборка', shop: 'Офферы магазина', sync: 'Синхронизация…', error: 'Ошибка сервера: слот устарел', delay: 'Задержка ответа', buy: 'Купить', ready: 'Готов', locked: 'Изменения заблокированы', phases: { select: 'Выбор', prepare: 'Подготовка', battle: 'Бой', result: 'Результат / награды' }, offers: ['Каменный удар', 'Искра бури', 'Вихревой выпад'], phaseHelp: { select: 'Выберите гладиатора и подтвердите выбор на сервере.', prepare: 'Офферы можно купить или зафиксировать до окончания таймера.', battle: 'Торговые действия недоступны; доступны бой и статистика.', result: 'Итог матча и сборки участников.' } },
+    en: { title: 'Open Gladiators · Phase 5', note: 'Offline preview: this is not native Dota 2 Panorama and does not prove in-game behavior.', language: 'Language', viewport: 'Viewport', phase: 'Phase', round: 'Round', arena: 'Arena · center kept clear', roster: 'Players', build: 'Progression and build', shop: 'Shop offers', sync: 'Synchronizing…', error: 'Server error: stale slot', delay: 'Response delay', buy: 'Buy', ready: 'Ready', locked: 'Mutations locked', phases: { select: 'Selection', prepare: 'Preparation', battle: 'Battle', result: 'Result / rewards' }, offers: ['Stone Strike', 'Storm Spark', 'Whirlwind Lunge'], phaseHelp: { select: 'Choose a gladiator and confirm the choice on the server.', prepare: 'Buy or lock offers before the timer ends.', battle: 'Shop mutations are disabled; battle and statistics remain available.', result: 'Match results and final builds.' } }
   };
   const state = {locale:'ru', viewport:'responsive', phase:'prepare', delay:0, error:false};
   const copy = x => JSON.parse(JSON.stringify(x));
+  const data = root.ogData;
+  const heroAt = i => data?.heroes[i]?.id || '';
+  const fields = {gear:'gear',artifact:'artifacts',talent:'talents'};
+  const rewards = data ? [...data.gear,...data.artifacts,...Object.values(data.profiles).flatMap(x=>x.talents)] : [];
+  const byId = id=>rewards.find(r=>r.id===id);
   const schools = ['stone','storm','ember'];
   const cards = schools.map(key => ({key, price:100, sell:50}));
-  const thresholds = [4,10,20,40];
+  const thresholds = data?.rules.thresholds || [4,10,20,40];
   function progression(build, base) {
     const p = {levels:{}, bonuses:{}, rarities:{}, next:{}, gladiatorLevel:1};
     for (const key of schools) {
@@ -22,7 +27,23 @@
   }
   let base, player, rotation, generation = 0;
   const phases = {select:'selection', prepare:'prepare', battle:'battle', result:'finished'};
-  const match = {phase:'prepare', round:1, players:{1:{id:0,hp:40},2:{id:1,hp:35},3:{id:2,hp:28}}};
+  const match = {phase:'prepare', round:1, players:{}};
+  function roster() {
+    for(let i=0;i<8;i++) {
+      const seat=i===0 ? player : {hero:heroAt(i),gold:165+i*20,ready:i%2,gear:data?[data.gear[i].id]:[],artifacts:[],talents:[],build:{[schools[i%3]]:i}};
+      const {hero,gold,ready,gear,artifacts,talents,build,custom}=seat;
+      match.players[i+1]={id:i,hp:40-i*3,loss:data?.losses[match.round]??0,hero,gold,ready,gear,artifacts,talents,build,custom};
+    }
+  }
+  function offer(kind) {
+    const pool=kind==='talent'?data.profiles[player.hero].talents:data[fields[kind]];
+    const options=pool.filter(item=>!player[fields[kind]].includes(item.id)).slice(0,3).map(item=>item.id);
+    player.choice={kind,round:match.round,options};state.book='choice';
+  }
+  function take(key) {
+    player[fields[player.choice.kind]].push(key);delete player.choice;state.book='';
+  }
+  function resetBook() { Object.assign(state,{book:'',trigger:'',effect:'',inspect:0}); }
   function roll() {
     player.offers = {};
     cards.forEach((_,i) => player.offers[i+1] = cards[(rotation+i)%cards.length]);
@@ -30,30 +51,56 @@
   }
   function reset(scenario='start') {
     generation++;
+    resetBook();
     rotation = 0;
     Object.assign(state,{scenario,error:false,pending:false});
     base = {stone:scenario==='max'?39:3,storm:9,ember:19};
     player = {id:0,gold:scenario==='poor'?10:400,seq:0,rev:1,locked:false,slots:3,reroll:20,build:{}};
+    Object.assign(player,{hero:heroAt(0),gear:[],artifacts:[],talents:[],ready:0});
     roll();
     match.phase = 'prepare';
     match.round = 1;
+    if(data) {
+      const s=data.schedule;
+      if(scenario==='talent') {base={stone:4,storm:0,ember:0};offer('talent');}
+      if(scenario==='gear') {match.round=s.neutrals[0]+1;offer('gear');}
+      if(scenario==='artifact') {match.round=s.artifacts[0];offer('artifact');}
+      if(scenario==='forge') {match.round=s.craft;state.book='forge';}
+    }
     publish();
   }
   function publish() {
+    roster();
     emit('table:og_match',match,'og_match','state');
     emit('og_private',snapshot());
   }
   function setPhase(key) {
     if (!Object.hasOwn(phases,key) || phases[key] === match.phase) return;
+    if(player.choice) take(player.choice.options[0]);
+    resetBook();
     match.phase = phases[key];
     player.rev++;
     delete player.reason;
     delete player.accepted;
     if (key === 'prepare') {
+      player.ready=0;
       match.round++;
+      if(data) {
+        const s=data.schedule;
+        if(s.artifacts.includes(match.round)) offer('artifact');
+        else if([...s.neutrals,s.boss].includes(match.round-1)) offer('gear');
+        if(s.craft===match.round) state.book='forge';
+      }
       if (!player.locked) roll();
     }
     publish();
+  }
+  function advance() {
+    if(match.phase==='prepare' && match.round===data?.schedule.craft) {
+      if(!player.custom) player.custom=Object.values(data.recipes)[0];
+      match.phase='between';
+      setPhase('prepare');
+    } else setPhase(match.phase==='prepare'?'battle':'prepare');
   }
   const listeners = new Map();
   let handle = 0;
@@ -65,9 +112,12 @@
     for (const sub of listeners.values()) if (sub.name === name) sub.fn(...args, copy(data));
   }
   function snapshot() {
-    return copy({...player, progression:progression(player.build,base)});
+    return copy({...player,round:match.round, progression:progression(player.build,base)});
   }
   function apply({kind,slot,key,rev}, fault) {
+    if(kind==='pick' && match.phase==='selection' && !fault && data?.heroes.some(h=>h.id===key)) {
+      player.hero=key; return;
+    }
     if (match.phase !== 'prepare') return 'closed';
     if (fault || rev !== player.rev) return 'error';
     if (kind === 'buy') {
@@ -90,6 +140,10 @@
     } else if (kind === 'lock' || kind === 'unlock') {
       if (player.locked === (kind === 'lock')) return 'error';
       player.locked = kind === 'lock';
+    } else if(kind==='ready') player.ready=1-player.ready;
+    else if(player.choice && kind===player.choice.kind && player.choice.options.includes(key)) take(key);
+    else if(kind==='craft' && data && match.round>=data.schedule.craft && Object.hasOwn(data.recipes,key)) {
+      player.custom=data.recipes[key];state.book='';
     } else return 'error';
     player.rev++;
   }
@@ -108,7 +162,7 @@
         player.seq = request.seq;
         player.reason = apply(request,fault);
         player.accepted = player.reason ? 0 : 1;
-        emit('og_private',snapshot());
+        publish();
       }
       if (state.delay) root.setTimeout(reply,state.delay);
       else reply();
@@ -120,7 +174,7 @@
     UnsubscribeNetTableListener:id => listeners.delete(id)
   };
   reset();
-  root.OpenGladiatorsUiPreview = {state, labels, reset, setPhase, snapshot};
+  root.OpenGladiatorsUiPreview = {state, labels, reset, setPhase, snapshot, data, advance};
   Object.assign(labels.ru, {
     start:'Старт', max:'Порог 40', poor:'Не хватает золота', scenario:'Снимок', reset:'Сброс',
     fault:'Ошибка следующей команды', sell:'Продать', lock:'Закрепить', unlock:'Открепить',
@@ -157,6 +211,46 @@
     function button(action,text,disabled=blocked) {
       return `<button data-action="${action}" ${disabled?'disabled':''}>${text}</button>`;
     }
+    const tr=(en,ru)=>state.locale==='ru'?ru:en;
+    const word=k=>({crit:tr('Critical hit','Крит'),shield:tr('Shield','Щит'),dodge:tr('Dodge','Уклонение'),freeze:tr('Freeze','Заморозка'),rage:tr('Rage','Ярость'),attack:tr('Attack','Атака'),hurt:tr('Damage taken','Получение урона'),cast:tr('Spell','Заклинание'),heal:tr('Heal','Лечение'),poison:tr('Poison','Яд'),magical:tr('Magic damage','Магический урон'),gear:tr('Gear','Снаряжение'),artifact:tr('Artifacts','Артефакты'),talent:tr('Talent','Талант'),forge:tr('Forge','Кузница'),atlas:tr('Atlas','Атлас')})[k];
+    const name=r=>r?.[state.locale]||'—';
+    const detail=r=>`<b>${name(r)}</b><br>${tr(r.descEn,r.descRu)}`;
+    const title=id=>name(data?.profiles[id]);
+    const rune=r=>`${word(r.trigger)} → ${word(r.op)} +${r.amount} · ${tr('CD','КД')} ${r.cd} · ×${r.limit}`;
+    const crest=id=>`<i class="helm ${data?.heroes.find(h=>h.id===id)?.school||''}">${data?.crests[data.heroes.find(h=>h.id===id)?.school] || '◆'}</i>`;
+    function profile(x,expanded) {
+      if(!data) return '';
+      const g=data.heroes.find(h=>h.id===x.hero),q=data.profiles[x.hero];
+      const show=r=>expanded?detail(r):name(r);
+      return `<h3>${crest(g.id)} ${title(g.id)}</h3><small>${g.hp} HP · ${word('attack')} ${g.attack} · ${tr('Speed','Скорость')} ${g.speed} · ${tr('Range','Дальность')} ${g.range}</small>
+        <div>${tr('Passive','Пассивная')} · ${show(q.passive)}</div><div>${tr('Ultimate','Ультимейт')} · ${show(q.ultimate)}</div>
+        ${Object.entries(fields).map(([kind,f])=>`<div>${word(kind)} · ${x[f].map(id=>show(byId(id))).join(' / ')||'—'}</div>`).join('')}
+        ${x.custom?`<b>${rune(x.custom)}</b>`:''}`;
+    }
+    const canForge=data && world.round>=data.schedule.craft && state.phase==='prepare';
+    function book() {
+      if(!data || !state.book) return '';
+      let content='';
+      if(state.book==='inspect') {
+        const seat=world.players[state.inspect+1];
+        content=profile(seat,true)+`<h3>${l.build}</h3>`+Object.entries(seat.build).map(([k,n])=>`${l.offers[schools.indexOf(k)]} ×${n}`).join(' · ');
+      } else if(state.book==='atlas'||state.book==='relics') {
+        const list=state.book==='atlas'?data.gear:data.artifacts;
+        content=button('atlas',word('gear'),false)+button('relics',word('artifact'),false)+`<ol>${list.map(r=>`<li>${detail(r)}</li>`).join('')}</ol>`;
+      } else if(state.book==='choice' && me.choice) {
+        const {kind,options}=me.choice;
+        content=`<h3>${word(kind)}</h3>${tr('Choose one before preparation ends','Выберите одно до конца подготовки')}<div class="rewards">${options.map(id=>button(kind+':'+id,detail(byId(id)))).join('')}</div>`;
+      } else if(state.book==='forge' && canForge) {
+        const key=state.trigger+'_'+state.effect, r=data.recipes[key];
+        content=`<h3>${tr('I · Trigger','I · Условие')}</h3>${data.craftTriggers.map(k=>button('trigger:'+k,(state.trigger===k?'◆ ':'')+word(k),false)).join('')}
+          <h3>II · ${tr('Effect','Эффект')}</h3>${data.craftOps.map(k=>button('effect:'+k,(state.effect===k?'◆ ':'')+word(k),!data.recipes[state.trigger+'_'+k])).join('')}
+          ${r?`<h3>${rune(r)}</h3>${button('craft:'+key,tr('Apply','Применить'))}`:''}`;
+      } else return '';
+      return `<div class="book">${button('close',tr('Close','Закрыть'),false)}${content}</div>`;
+    }
+    const roster=Object.values(world.players).map(x=>button('inspect:'+x.id,`${crest(x.hero)}<span>${title(x.hero)} · ${x.hp} HP<br><small>${x.gold} ${l.gold} · −${x.loss} HP · ${x.ready?l.ready:tr('Waiting','Ожидание')}</small></span>`,false)).join('');
+    const selection=data && state.phase==='select' ? `<div class="pick">${data.heroes.map(g=>button('pick:'+g.id,crest(g.id)+title(g.id),!!state.pending)).join('')}</div>` : '';
+    const stats=state.phase==='battle'||state.phase==='result'?`<h3>${tr('Duel · sample','Бой · пример')}</h3>${tr('Damage','Урон')} 643 · ${tr('Taken','Получено')} 416 · ${tr('Healing','Лечение')} 75 · ${word('shield')} 82 · ${tr('Procs','Срабатывания')} 6`:'';
     const offers = [1,2,3].map(slot => {
       const c = me.offers[slot];
       if (!c) return `<article>0${slot} · ${l.sold}</article>`;
@@ -172,16 +266,20 @@
     panel.lang = state.locale;
     panel.innerHTML = `<nav><b>${l.title}</b>${select('locale',{ru:'RU',en:'EN'})}
       ${select('viewport',{responsive:l.auto,hd:'1280×720',full:'1920×1080',ultrawide:'2560×1080'})}
-      ${select('scenario',{start:l.start,max:l.max,poor:l.poor})}${select('phase',l.phases)}
+      ${select('scenario',{start:l.start,max:l.max,poor:l.poor,gear:word('gear'),artifact:word('artifact'),talent:word('talent'),forge:word('forge')})}${select('phase',l.phases)}
       ${select('delay',{0:'0 ms',800:'800 ms',3000:'3000 ms'})}
       <button data-action="error" aria-pressed="${state.error}">${l.fault}</button>${button('reset',l.reset,false)}</nav>
       <div class="frame"><section style="${sizes[state.viewport]}">
       <header>${l.round} ${world.round} / ${l.phases[state.phase]} <b>${l.gold} · ${me.gold}</b>
       <output class="${me.reason?'warn':''}">${status}</output><code>rev ${me.rev} / seq ${me.seq}</code></header>
-      <div class="arena"><aside><h3>${l.build}</h3>${l.level} ${p.gladiatorLevel}${build}</aside>
-      <aside><h3>${l.roster}</h3>${Object.values(world.players).map(x=>`<p>0${x.id+1}　${x.hp} HP</p>`).join('')}</aside></div>
-      <footer><header><b>${l.shop}</b>${button(me.locked?'unlock':'lock',me.locked?l.unlock:l.lock)}
-      ${button('reroll',l.reroll+' · '+me.reroll,blocked || me.locked)}</header><div class="offers">${offers}</div></footer>
+      <div class="arena"><aside class="roster"><h3>${l.roster}</h3>${roster}</aside>
+      <div class="center"><div class="bar">${button('atlas',word('atlas'),false)}${canForge?button('forge',word('forge'),false):''}
+        ${me.choice?button('choice',word(me.choice.kind)+' !',false):''}${button('advance',tr('End phase','Завершить фазу'),false)}</div>
+        <div class="field">${book()||selection}</div>
+        ${state.phase==='select'?'':`<footer><header><b>${l.shop}</b>${button(me.locked?'unlock':'lock',me.locked?l.unlock:l.lock)}
+        ${button('reroll',l.reroll+' · '+me.reroll,blocked || me.locked)}${button('ready',me.ready?tr('Unready','Не готов'):l.ready)}</header><div class="offers">${offers}</div></footer>`}</div>
+      <aside class="right"><div><h3>${l.build}</h3>${l.level} ${p.gladiatorLevel}${build}<small>${tr('Tide · locked','Прилив · закрыт')}</small>${stats}</div>
+      <div class="profile">${profile(me,false)}${button('inspect:0',tr('View profile','Открыть профиль'),false)}</div></aside></div>
       </section></div><details ${expanded?'open':''}><summary>${l.detail}</summary><pre>${JSON.stringify({og_match:{state:world},og_private:me},null,2)}</pre></details><small>${l.note}</small>`;
   }
   function mount(node) {
@@ -194,14 +292,26 @@
       render();
     };
     panel.onclick = ({target}) => {
+      target=target.closest?.('button') || target;
       if (!target.dataset.action || target.disabled) return;
       const [kind,arg] = target.dataset.action.split(':');
       if (kind === 'reset') return reset(state.scenario);
       if (kind === 'error') { state.error = !state.error; return render(); }
-      if (state.pending || state.phase !== 'prepare') return;
+      if(kind==='advance') return advance();
+      if(kind==='close') {resetBook();return render();}
+      if(['atlas','relics','choice','inspect','forge'].includes(kind)) {
+        if(kind==='inspect') state.inspect=Number(arg);
+        state.book=kind;return render();
+      }
+      if(kind==='trigger'||kind==='effect') {
+        if(kind==='trigger') state.effect='';
+        state[kind]=arg;return render();
+      }
+      if (state.pending || state.phase !== (kind==='pick'?'select':'prepare')) return;
       const request = {kind,seq:me.seq+1,rev:me.rev};
       if (kind === 'buy') request.slot = Number(arg);
-      if (kind === 'sell') request.key = arg;
+      if (arg && kind!=='buy') request.key=arg;
+      if(kind==='pick') delete request.rev;
       state.pending = request.seq;
       events.SendCustomGameEventToServer('og_command',request);
       if (state.pending) render();

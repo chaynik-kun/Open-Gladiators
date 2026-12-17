@@ -38,6 +38,7 @@ export interface DamageContext extends Hit {
     modified: number;
     remaining: number;
     saveSource?: string;
+    reviveHp?: number;
     prevented: number;
     overkill: number;
     absorbed: number;
@@ -47,7 +48,7 @@ export interface DamageContext extends Hit {
 }
 
 interface Effect {
-    actor: number; stat: string; source: string; flat: number; percent: number; expires?: number; factor: number; owner?: number;
+    actor: number; stat: string; source: string; flat: number; percent: number; expires?: number; factor: number; owner?: number; key?: string;
 }
 
 export class Core {
@@ -120,8 +121,11 @@ export class Core {
                 const rate = this.value(x.attacker, x.category === 'attack' ? 'lifesteal' : 'spellLifesteal', 0);
                 if (rate > 0) this.leech(x.attacker, x.actual * rate, x.source);
             }
+            if (hpAfter <= 0 && x.hpBefore > 0 && x.attacker !== x.target) {
+                this.bus.emit('ON_KILL',{...data,actor:x.owner ?? x.attacker});
+            }
             const threshold = maxHp * 0.25;
-            if (x.hpBefore > threshold && hpAfter > 0 && hpAfter <= threshold) this.bus.emit('ON_LOW_HEALTH', data);
+            if (x.reviveHp === undefined && x.hpBefore > threshold && hpAfter > 0 && hpAfter <= threshold) this.bus.emit('ON_LOW_HEALTH', data);
         }, x);
     }
 
@@ -141,9 +145,13 @@ export class Core {
         if (this.ended) return;
         const amount = Math.max(0, actual);
         const blocked = Math.max(0, this.amplified(actor, requested) - adjusted);
-        const counter = this.effects.find(e => e.actor === target && e.stat === 'healReduction' && e.owner !== undefined);
-        if (counter?.owner !== undefined && blocked > 0 && this.value(target,'healReduction',0) === counter.flat) {
-            this.stats.count(counter.owner,counter.source,'blockedHealing',blocked);
+        if (blocked > 0) {
+            const counters = this.effects.filter(e => e.actor === target && e.stat === 'healReduction' && e.flat > 0);
+            let weight = 0;
+            for (const e of counters) weight += e.flat;
+            for (const e of counters) {
+                if (e.owner !== undefined) this.stats.count(e.owner,e.source,'blockedHealing',blocked * (e.flat / weight));
+            }
         }
         const overheal = Math.max(0, adjusted - amount);
         this.stats.count(actor, source, 'requested', requested);
@@ -170,20 +178,20 @@ export class Core {
         this.bus.emit('ON_ABILITY_CAST', { actor, target: actor, source });
     }
 
-    mana(actor: number, amount: number): void {
+    mana(actor: number, amount: number, source = 'mana'): void {
         if (this.ended || amount <= 0) return;
-        this.stats.count(actor, 'mana', 'mana', amount);
-        this.bus.emit('ON_MANA_GAIN', { actor, target: actor, source: 'mana', amount });
+        this.stats.count(actor, source, 'mana', amount);
+        this.bus.emit('ON_MANA_GAIN', { actor, target: actor, source, amount });
     }
 
     private states: Record<number, string> = {};
     private waits: Record<number, number> = {};
-    private saves: { priority: number; check: (x: DamageContext) => number | undefined }[] = [];
+    private saves: { order: number; priority: number; check: (x: DamageContext) => number | undefined }[] = [];
 
     protect(priority: number, check: (x: DamageContext) => number | undefined): void {
         if (this.ended) return;
-        this.saves.push({ priority, check });
-        this.saves.sort((a, b) => b.priority - a.priority);
+        this.saves.push({ priority, check, order: this.saves.length });
+        this.saves.sort((a, b) => a.priority === b.priority ? a.order - b.order : b.priority - a.priority);
     }
 
     private lethal(x: DamageContext): void {
@@ -283,6 +291,10 @@ export class Core {
         return amount;
     }
 
+    purgeShields(target: number): void {
+        for (const shield of this.shields) if (shield.target === target) this.removeShield(target,shield.source);
+    }
+
     removeShield(target: number, source: string): void {
         const old = this.shields.find(s => s.target === target && s.source === source);
         if (!old) return;
@@ -326,9 +338,13 @@ export class Core {
         this.effects = this.effects.filter(e => e.expires === undefined || e.expires > this.now);
     }
 
-    add(actor: number, stat: string, source: string, flat: number, percent = 0, expires?: number, factor = 1, owner?: number): void {
+    add(actor: number, stat: string, source: string, flat: number, percent = 0, expires?: number, factor = 1, owner?: number, key?: string): void {
         if (this.ended || (expires !== undefined && expires <= this.now)) return;
-        this.effects.push({ actor, stat, source, flat, percent, expires, factor, owner });
+        this.effects.push({ actor, stat, source, flat, percent, expires, factor, owner, key });
+    }
+
+    removeKey(actor: number, key: string): void {
+        this.effects = this.effects.filter(e => e.actor !== actor || e.key !== key);
     }
 
     remove(actor: number, source: string): void {
@@ -348,8 +364,10 @@ export class Core {
 
     private rollCrit(hit: Hit): boolean {
         if (!hit.allowCrit || hit.category === 'attack' || hit.tags?.includes('noCrit')) return false;
-        if (hit.kind !== 'physical' && !(hit.kind === 'magical' && this.value(hit.attacker, 'magicCrit', 0) > 0)) return false;
-        const chance = this.value(hit.attacker, 'critChance', hit.baseChance ?? 0);
+        if (hit.kind !== 'physical' && hit.kind !== 'magical') return false;
+        const spell = hit.kind === 'magical' && this.value(hit.attacker, 'magicCrit', 0) <= 0;
+        const chance = this.value(hit.attacker, spell ? 'spellCritChance' : 'critChance', spell ? 0 : hit.baseChance ?? 0);
+        if (spell && chance <= 0) return false;
         if (hit.forcedCrit || chance >= 1) return true;
         if (chance <= 0) return false;
         return this.roll(chance);

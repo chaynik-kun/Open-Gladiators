@@ -13,6 +13,7 @@
             <Label class="OgHeading" text="#og_players" />
             <Panel id="OgPlayers" class="OgColumn" hittest="false" />
             <Button class="OgButton" onactivate="OgToggleHistory()"><Label text="#og_toggle_history" /></Button>
+            <Panel id="OgTools" class="OgFlow" />
             <Panel id="OgHistory" class="OgColumn" hittest="false" />
         </Panel>
         <Panel class="OgConsole" hittest="false">
@@ -24,6 +25,7 @@
         <Panel class="OgElements" hittest="false">
             <Label class="OgHeading" text="#og_altar" />
             <Panel id="OgSchools" class="OgColumn" hittest="false" />
+            <Label id="OgStats" />
         </Panel>
         <Panel class="OgLoadout" hittest="false">
             <Panel class="OgLoadoutHeader" hittest="false">
@@ -33,8 +35,13 @@
                     <Label id="OgGold" />
                 </Panel>
             </Panel>
+            <Panel id="OgProfile" class="OgColumn" />
             <Panel id="OgBuild" />
             <Panel id="OgLedger" class="OgColumn" />
+        </Panel>
+        <Panel id="OgBook" class="OgColumn">
+            <Panel id="OgBookNav" class="OgFlow" />
+            <Panel id="OgBookBody" class="OgFlow" />
         </Panel>
     </Panel>
 </root>

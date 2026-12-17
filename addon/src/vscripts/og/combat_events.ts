@@ -4,7 +4,7 @@ export type EventName =
     | 'ON_PHYSICAL_DAMAGE' | 'ON_MAGICAL_DAMAGE' | 'ON_PURE_DAMAGE' | 'ON_HP_LOSS' | 'ON_DAMAGE_PREVENTED'
     | 'ON_SAVE_COMMIT' | 'ON_BLOCK' | 'ON_HEAL' | 'ON_SHIELD_GAIN' | 'ON_SHIELD_ABSORB' | 'ON_SHIELD_BREAK' | 'ON_SHIELD_EXPIRE'
     | 'ON_SHIELD_REMOVE' | 'ON_ABILITY_CAST' | 'ON_MANA_GAIN' | 'ON_LOW_HEALTH' | 'ON_LETHAL_DAMAGE'
-    | 'ON_DEATH' | 'ON_REVIVE';
+    | 'ON_DEATH' | 'ON_REVIVE' | 'ON_KILL' | 'ON_FREEZE' | 'ON_RAGE' | 'ON_RUNE_TIMER';
 
 export interface EventData {
     readonly actor: number;

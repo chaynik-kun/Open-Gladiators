@@ -1,3 +1,7 @@
+import { expandRoster } from './roster';
+import { operations, Rune, triggers } from './p5';
+import { directions, runeCards } from './rune_cards';
+
 export type School = 'ember' | 'tide' | 'storm' | 'stone';
 export const schools: School[] = ['ember', 'tide', 'storm', 'stone'];
 export const rules = {
@@ -13,7 +17,7 @@ export const shopWeights = {
     affinity: 2,
 };
 const prices = {1: 100, 2: 150, 3: 250};
-const effectIds = ['strike', 'burst', 'mend', 'guard', 'interrupt', 'drain', 'pace', 'vigor', 'fury', 'summon', 'native'] as const;
+const effectIds = ['strike', 'burst', 'mend', 'guard', 'interrupt', 'drain', 'pace', 'vigor', 'fury', 'summon', 'native', 'rune'] as const;
 export type Effect = typeof effectIds[number];
 type StockSpell = {owner: string; school: School; rarity: 1 | 2} & ({mode: 'target' | 'point'} | {mode: 'radius'; radiusKey: string; fallbackRadius: number});
 export const stockSpells: Partial<Record<string,StockSpell>> = {
@@ -40,6 +44,8 @@ export interface Card {
     rarity: 1 | 2 | 3;
     kind: 'skill' | 'item' | 'artifact';
     effect: Effect;
+    direction?: string;
+    runes?: Rune[];
     price: number;
     value: number;
     cooldown: number;
@@ -88,12 +94,18 @@ for (const id of Object.keys(stockSpells).sort()) {
     const spell = stockSpells[id];
     if (spell !== undefined) definitions.push({id,school:spell.school,rarity:spell.rarity,kind:'skill',effect:'native',value:0,cooldown:0,mana:0,range:0});
 }
+for (const entry of runeCards) {
+    definitions.push({
+        ...entry, school: entry.tags[0], kind: 'skill', effect: 'rune',
+        value: entry.runes[0].amount, scalePerRank: 0.15, cooldown: 0, mana: 0, range: 0,
+    });
+}
 export const cards: Card[] = definitions.map((c): Card => ({
     tags: [c.school], price: prices[c.rarity],
     maxLevel: c.effect === 'native' ? 4 : c.rarity === 1 ? 10 : c.rarity === 2 ? 8 : 6,
     scalePerRank: 0.45, effects: [c.effect], copies: 12, weight: 1,
     nameToken: 'og_' + c.id,
-    descriptionToken: 'og_' + (c.effect === 'native' ? c.id + '_effect' : c.effect),
+    descriptionToken: 'og_' + (c.effect === 'native' || c.effect === 'rune' ? c.id + '_effect' : c.effect),
     icon: c.effect === 'native' ? c.id : schoolIcons[c.school],
     metadata: {source: c.effect === 'native' ? 'DOTA_BASE' : 'PROJECT'},
     availability: {shop: true},
@@ -132,6 +144,26 @@ function nonnegative(n: number): boolean {
     return Number.isFinite(n) && n >= 0;
 }
 
+function validCount(n?: number): boolean {
+    return n === undefined || (Number.isInteger(n) && n > 0);
+}
+
+function validRune(r: Rune): boolean {
+    return !!r && triggers.includes(r.trigger) && operations.includes(r.op) &&
+        Number.isFinite(r.amount) && r.amount > 0 &&
+        (r.trigger === 'timer' ? r.interval !== undefined && Number.isFinite(r.interval) && r.interval > 0 : r.interval === undefined) &&
+        (r.duration === undefined || (Number.isFinite(r.duration) && r.duration > 0)) &&
+        (r.cd === undefined || nonnegative(r.cd)) &&
+        (r.chance === undefined || (Number.isFinite(r.chance) && r.chance > 0 && r.chance <= 1)) &&
+        validCount(r.every) && validCount(r.stacks) && validCount(r.limit);
+}
+
+function validRunes(c: Card): boolean {
+    if (c.effect !== 'rune') return c.runes === undefined && !c.effects.includes('rune');
+    return c.kind === 'skill' && c.effects.length === 1 && directions.some(d => d === c.direction) &&
+        Array.isArray(c.runes) && c.runes.length > 0 && c.runes.every(validRune) && c.runes[0].amount === c.value;
+}
+
 export function validateCatalog(entries: Card[] = cards): boolean {
     if (!Array.isArray(entries) || entries.length === 0 || !validShop()) return false;
     const ids: Record<string, boolean> = {};
@@ -147,10 +179,10 @@ export function validateCatalog(entries: Card[] = cards): boolean {
             !nonnegative(c.value) || !nonnegative(c.cooldown) || !nonnegative(c.mana) ||
             !nonnegative(c.range) || !nonnegative(c.scalePerRank)) return false;
         const native = c.effect === 'native';
-        if (!validSpell(c) || typeof c.availability?.shop !== 'boolean' ||
+        if (!validSpell(c) || !validRunes(c) || typeof c.availability?.shop !== 'boolean' ||
             c.metadata?.source !== (native ? 'DOTA_BASE' : 'PROJECT') ||
             c.icon !== (native ? c.id : schoolIcons[c.school]) || c.nameToken !== 'og_' + c.id ||
-            c.descriptionToken !== 'og_' + (native ? c.id + '_effect' : c.effect)) return false;
+            c.descriptionToken !== 'og_' + (native || c.effect === 'rune' ? c.id + '_effect' : c.effect)) return false;
         ids[c.id] = true;
     }
     return entries !== cards || Object.keys(stockSpells).every(id => ids[id] === true);
@@ -158,7 +190,7 @@ export function validateCatalog(entries: Card[] = cards): boolean {
 if (!validateCatalog()) throw new Error('Invalid card catalog');
 
 export interface Gladiator { id: string; hp: number; attack: number; speed: number; range: number; school: School }
-export const heroes: Gladiator[] = [
+const baseHeroes: Gladiator[] = [
     {id:'sven',hp:980,attack:64,speed:300,range:150,school:'stone'},
     {id:'axe',hp:1100,attack:53,speed:285,range:150,school:'stone'},
     {id:'tiny',hp:1040,attack:72,speed:270,range:150,school:'stone'},
@@ -172,5 +204,6 @@ export const heroes: Gladiator[] = [
     {id:'slardar',hp:920,attack:59,speed:315,range:150,school:'tide'},
     {id:'morphling',hp:830,attack:53,speed:300,range:350,school:'tide'},
 ];
+export const heroes = expandRoster(baseHeroes);
 export function card(id: string): Card | undefined { return cards.find(c => c.id === id); }
 export function hero(id: string): Gladiator | undefined { return heroes.find(h => h.id === id); }

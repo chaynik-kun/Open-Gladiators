@@ -7,6 +7,8 @@ import { opponentForRound, PveOpponent, pveOpponents } from './pve';
 import { decideDuel } from './wire';
 
 import { applyThresholds } from './thresholds';
+import { loadout } from './loadout';
+import { bindRunes } from './runes';
 
 const models: Record<string,string> = {
     sven:'sven/sven', axe:'axe/axe', tiny:'tiny_01/tiny_01', lina:'lina/lina',
@@ -14,7 +16,7 @@ const models: Record<string,string> = {
     drow_ranger:'drow/drow_base', windrunner:'windrunner/windrunner', razor:'razor/razor',
     tidehunter:'tidehunter/tidehunter', slardar:'slardar/slardar', morphling:'morphling/morphling',
 };
-function model(id: string): string { return `models/heroes/${models[id]}.vmdl`; }
+function model(id: string): string { return models[id] ? `models/heroes/${models[id]}.vmdl` : 'models/creeps/neutral_creeps/n_creep_centaur_med/n_creep_centaur_med.vmdl'; }
 function distance2D(a: Vector, b: Vector): number {
     const dx = a.x-b.x;
     const dy = a.y-b.y;
@@ -36,7 +38,7 @@ interface Actor {
     shell?: {baseArmor: number; active: boolean};
     pulse?: () => void;
     slamAt?: number;
-    summon?: {unit: CDOTA_BaseNPC; until: number; nextOrder: number};
+    pets: {unit: CDOTA_BaseNPC; until: number; nextOrder: number; legacy: boolean}[];
 }
 interface Encounter { readonly engine: EngineDuel; readonly duel: Duel; readonly a: Actor; readonly b: Actor }
 
@@ -127,7 +129,7 @@ export class Combat {
         if (maxMana > baseMana) unit.SetMaxMana(maxMana);
         unit.SetMana(unit.GetMaxMana());
         engine.join(unit);
-        return {engine,unit,seat,pve,strength,spawn:at,cooldowns:{},native,castLockUntil:0,nextOrder:0,guardUntil:0};
+        return {engine,unit,seat,pve,strength,pets:[],spawn:at,cooldowns:{},native,castLockUntil:0,nextOrder:0,guardUntil:0};
     }
 
     public begin(duels: Duel[], seat: (id: number) => Seat | undefined, round: number): boolean {
@@ -149,8 +151,8 @@ export class Combat {
                 if (b) UTIL_Remove(b.unit);
                 this.clear(); return false;
             }
-            a.pulse = equip(engine,a.unit,b.unit,challenger.build);
-            if (opponent) b.pulse = equip(engine,b.unit,a.unit,opponent.build);
+            this.bind(a,b,challenger);
+            if (opponent) this.bind(b,a,opponent);
             engine.tick(engine.core.now);
             this.encounters.push({engine,duel,a,b});
         }
@@ -180,39 +182,56 @@ export class Combat {
         return this.encounters.find(f=>!f.duel.done)?.a.unit;
     }
 
-    private removeSummon(actor: Actor): void {
-        if (actor.summon && !actor.summon.unit.IsNull()) {
-            actor.engine.leave(actor.summon.unit);
-            UTIL_Remove(actor.summon.unit);
-        }
-        actor.summon = undefined;
+    private bind(actor: Actor, enemy: Actor, seat: Seat): void {
+        const {engine,unit} = actor;
+        equip(engine,unit,enemy.unit,seat.build);
+        actor.pulse = bindRunes(engine,unit,enemy.unit,loadout(seat),
+            (id,kind,hp,duration) => this.summon(actor,hp,engine.core.now,id,kind,duration),
+            id => seat.gear?.includes(id) === true);
     }
 
-    private summon(actor: Actor, health: number, now: number): boolean {
+    private removeSummon(actor: Actor, index?: number): void {
+        const removed = index === undefined ? actor.pets.splice(0,actor.pets.length) : actor.pets.splice(index,1);
+        for (const {unit} of removed) {
+            actor.engine.leave(unit);
+            if (!unit.IsNull()) UTIL_Remove(unit);
+        }
+    }
+
+    private summon(actor: Actor, health: number, now: number, id?: string, kind: 'summon' | 'illusion' = 'summon', duration = 8): boolean {
         const source = actor.unit;
         const at = source.GetAbsOrigin();
-        const summon = CreateUnitByName('og_melee',Vector(at.x+72,at.y+72,at.z),true,undefined,undefined,source.GetTeamNumber());
+        const copy = kind === 'illusion';
+        const info = copy && actor.seat ? hero(actor.seat.hero) : undefined;
+        const name = info && info.range > 200 ? 'og_ranged' : 'og_melee';
+        const summon = CreateUnitByName(name,Vector(at.x+72,at.y+72,at.z),true,undefined,undefined,source.GetTeamNumber());
         if (!summon) return false;
-        const hp = Math.floor(health);
+        if (info) {
+            summon.SetModel(model(info.id));
+            summon.SetOriginalModel(model(info.id));
+        }
+        const hp = Math.max(1,Math.floor(health));
         summon.SetBaseMaxHealth(hp);
         summon.SetMaxHealth(hp);
         summon.SetHealth(hp);
-        summon.SetBaseDamageMin(28);
-        summon.SetBaseDamageMax(32);
-        actor.engine.join(summon,source);
-        actor.summon = {unit:summon,until:now+8,nextOrder:0};
+        const attack = copy ? Math.max(1,Math.floor(source.GetBaseDamageMin()*0.5)) : 28;
+        summon.SetBaseDamageMin(attack);
+        summon.SetBaseDamageMax(copy ? attack : 32);
+        actor.engine.join(summon,source,kind,id);
+        actor.pets.push({unit:summon,until:now+duration,nextOrder:0,legacy:id === undefined});
         return true;
     }
 
     private orderSummon(source: Actor, target: Actor, now: number): void {
-        const pet = source.summon;
-        if (!pet) return;
-        if (pet.unit.IsNull() || !pet.unit.IsAlive() || now >= pet.until || !source.unit.IsAlive()) {
-            this.removeSummon(source);
-        } else if (target.unit.IsAlive() && now >= pet.nextOrder) {
-            if (distance2D(pet.unit.GetAbsOrigin(),source.spawn) > 1350) FindClearSpaceForUnit(pet.unit,source.spawn,true);
-            pet.unit.MoveToTargetToAttack(target.unit);
-            pet.nextOrder = now+1.25;
+        for (let i=source.pets.length-1;i>=0;i--) {
+            const pet = source.pets[i];
+            if (pet.unit.IsNull() || !pet.unit.IsAlive() || now >= pet.until || !source.unit.IsAlive()) {
+                this.removeSummon(source,i);
+            } else if (target.unit.IsAlive() && now >= pet.nextOrder) {
+                if (distance2D(pet.unit.GetAbsOrigin(),source.spawn) > 1350) FindClearSpaceForUnit(pet.unit,source.spawn,true);
+                pet.unit.MoveToTargetToAttack(target.unit);
+                pet.nextOrder = now+1.25;
+            }
         }
     }
 
@@ -264,8 +283,9 @@ export class Combat {
         const a = source.unit;
         const b = target.unit;
         if (!a.IsAlive() || !b.IsAlive()) return;
-        const stunned = a.IsStunned();
-        if (source.pve?.style === 'guardian') this.updateGuardian(source,now,stunned);
+        const stunned = source.engine.stunned(a);
+        const silenced = !stunned && source.engine.silenced(a);
+        if (source.pve?.style === 'guardian') this.updateGuardian(source,now,stunned || silenced);
         if (stunned) {
             this.cancelSlam(source);
             return;
@@ -274,9 +294,10 @@ export class Combat {
         const from = a.GetAbsOrigin();
         const to = b.GetAbsOrigin();
         const distance = distance2D(from,to);
-        if (source.pve?.style === 'boss' && this.turnBoss(source,target,now,distance)) return;
+        if (silenced) this.cancelSlam(source);
+        if (!silenced && source.pve?.style === 'boss' && this.turnBoss(source,target,now,distance)) return;
         if (now < source.castLockUntil || source.native.some(ability=>ability.IsInAbilityPhase())) return;
-        if (source.native.length > 0 && !a.IsSilenced()) {
+        if (source.native.length > 0 && !silenced) {
             for (const ability of source.native) {
                 const spell = stockSpells[ability.GetAbilityName()];
                 if (!spell || !ability.IsFullyCastable()) continue;
@@ -304,7 +325,7 @@ export class Combat {
             else a.MoveToTargetToAttack(b);
             source.nextOrder = now + 1.25;
         }
-        if (source.seat) cards.some(c=>this.tryCast(source,target,c,now,distance));
+        if (source.seat && !silenced) cards.some(c=>this.tryCast(source,target,c,now,distance));
     }
 
     private tryCast(source: Actor, target: Actor, c: Card, now: number, distance: number): boolean {
@@ -316,7 +337,7 @@ export class Combat {
         if (c.effect === 'mend' && a.GetHealthPercent() > 73) return false;
         if (c.effect === 'guard' && (source.guardUntil > now || distance > 330)) return false;
         const power = scale(c.value, level, source.seat?.altar === c.school ? source.strength : 0,c.scalePerRank);
-        if (c.effects.includes('summon') && (source.summon || !this.summon(source,power,now))) return false;
+        if (c.effects.includes('summon') && (source.pets.some(p=>p.legacy) || !this.summon(source,power,now))) return false;
         source.engine.cast(a,c.id);
         a.SetMana(a.GetMana()-c.mana);
         source.cooldowns[c.id] = now+c.cooldown;
@@ -331,9 +352,10 @@ export class Combat {
                 if (effect === 'interrupt') b.AddNewModifier(a,undefined,'modifier_stunned',{duration:0.65+0.15*level});
                 const tags = [c.kind,effect];
                 const hit = runtime.emit('damage',a,b,power,undefined,{id:c.id,category,tags});
-                const pet = target.summon?.unit;
-                if (effect === 'burst' && pet && !pet.IsNull() && pet.IsAlive() && distance2D(b.GetAbsOrigin(),pet.GetAbsOrigin()) <= 260) {
-                    runtime.emit('damage',a,pet,power*0.65,undefined,{id:c.id,category,tags:[...tags,'splash']});
+                if (effect === 'burst') for (const {unit:pet} of target.pets) {
+                    if (!pet.IsNull() && pet.IsAlive() && distance2D(b.GetAbsOrigin(),pet.GetAbsOrigin()) <= 260) {
+                        runtime.emit('damage',a,pet,power*0.65,undefined,{id:c.id,category,tags:[...tags,'splash']});
+                    }
                 }
                 if (effect === 'drain') runtime.emit('heal',a,a,(hit?.actual ?? 0)*0.55,undefined,{id:c.id});
             }
@@ -347,6 +369,7 @@ export class Combat {
             e.engine.tick(now);
             if (e.engine.pending(e.a.unit) || e.engine.pending(e.b.unit)) return;
             if (!expired) {
+                e.engine.effects.tick(e.engine.core.now);
                 e.a.pulse?.();
                 e.b.pulse?.();
                 this.orderSummon(e.a,e.b,now);

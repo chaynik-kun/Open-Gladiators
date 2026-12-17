@@ -38,6 +38,7 @@ for seed=1,40 do
  assert(m:start() and m:advance())
  while m.phase~='finished' do
   check(m); assert(m:advance());check(m)
+  if m.phase=="prepare" then assert(m.round==17 and m:advance()) end
   for _,d in ipairs(m.duels) do assert(m:resolve(d.id,d.a)) end
   assert(m:advance())
  end

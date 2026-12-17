@@ -8,6 +8,8 @@ interface Member {
     duel: EngineDuel;
     unit: CDOTA_BaseNPC;
     owner?: number;
+    kind?: 'summon' | 'illusion';
+    source?: string;
     pending: Pending[];
     incoming?: ModifierInstanceEvent;
     rolls: Record<number, number>;
@@ -40,6 +42,11 @@ function settle(m: Member, p: Pending) {
     m.pending.splice(i, 1);
     const hp = Math.max(0, m.unit.GetHealth());
     p.actual = Math.max(0, p.ctx.hpBefore - hp);
+    // 结算时保留真实扣血量，复生不计治疗
+    if (p.ctx.reviveHp !== undefined && hp > 0) {
+        m.unit.SetHealth(Math.min(m.unit.GetMaxHealth(),p.ctx.reviveHp));
+        m.duel.core.revive(m.unit.entindex());
+    }
     m.duel.core.commit(p.ctx, p.actual, hp, m.unit.GetMaxHealth());
 }
 
@@ -92,7 +99,7 @@ export class EngineDuel {
         this.effects.on('damage', e => {
             if (member(e.source)?.duel !== this || member(e.target)?.duel !== this || !e.source.IsAlive() || !e.target.IsAlive()) return;
             e.actual = this.hit(e.source,e.target,e.id ?? 'effect',e.amount,'magical',
-                e.instant?.category ?? 'proc',e.instant?.tags ?? ['periodic']);
+                e.instant?.category ?? e.effect?.definition.category ?? 'proc',e.instant?.tags ?? ['periodic'],e.instant !== undefined);
         });
         this.effects.on('shield', e => {
             if (member(e.source)?.duel !== this || member(e.target)?.duel !== this || !e.target.IsAlive()) return;
@@ -140,10 +147,10 @@ export class EngineDuel {
         }, mode);
     }
 
-    join(unit: CDOTA_BaseNPC, owner?: CDOTA_BaseNPC): void {
+    join(unit: CDOTA_BaseNPC, owner?: CDOTA_BaseNPC, kind: 'summon' | 'illusion' = 'summon', source?: string): void {
         const id = unit.entindex();
         if (this.closed || members[id] !== undefined || (owner && member(owner)?.duel !== this)) return;
-        members[id] = { duel: this, unit, owner: owner?.entindex(), pending: [], rolls: {} };
+        members[id] = { duel: this, unit, owner: owner?.entindex(), kind: owner ? kind : undefined, source, pending: [], rolls: {} };
         unit.AddNewModifier(unit, undefined, modifier, {});
     }
 
@@ -155,7 +162,10 @@ export class EngineDuel {
         b.incoming = undefined;
         const scripted = req && !req.result && req.hit.attacker === a.unit.entindex() && req.hit.target === b.unit.entindex();
         const hit = scripted ? req.hit : nativeHit(a, b, event, p?.attacker === a.unit ? p : undefined);
-        if (a.owner !== undefined) hit.tags = [...(hit.tags ?? []), 'summon'];
+        if (a.kind) {
+            hit.tags = [...(hit.tags ?? []), a.kind];
+            hit.source = a.source ?? hit.source;
+        }
         const ctx = this.core.prepare(hit, event.damage, b.unit.GetHealth());
         const pending = { ctx };
         if (scripted) req.result = pending;
@@ -176,6 +186,7 @@ export class EngineDuel {
         this.request = req;
         try {
             ApplyDamage({ attacker: a, victim: b, damage: power,
+                damage_flags: kind === 'loss' ? DamageFlag.HPLOSS : undefined,
                 damage_type: kind === 'physical' ? DamageTypes.PHYSICAL : kind === 'magical' ? DamageTypes.MAGICAL : DamageTypes.PURE });
         } finally {
             this.request = prior;
@@ -214,6 +225,15 @@ export class EngineDuel {
 
     cast(unit: CDOTA_BaseNPC, source: string): void {
         if (member(unit)?.duel === this) this.core.cast(unit.entindex(), source);
+    }
+
+    stunned(unit: CDOTA_BaseNPC): boolean {
+        const id = unit.entindex();
+        return unit.IsStunned() || this.core.value(id,'stun',0) > 0 || this.core.value(id,'freeze',0) > 0;
+    }
+
+    silenced(unit: CDOTA_BaseNPC): boolean {
+        return unit.IsSilenced() || this.core.value(unit.entindex(),'silence',0) > 0;
     }
 
     pending(unit: CDOTA_BaseNPC): boolean {

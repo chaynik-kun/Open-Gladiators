@@ -1,4 +1,5 @@
 import { rules } from './catalog';
+import { craft } from './p5';
 import { Request } from './match';
 
 export function parse(value: unknown): Request | undefined {
@@ -8,9 +9,10 @@ export function parse(value: unknown): Request | undefined {
     if (r.kind === 'buy' && integer(r.slot, 1, rules.slots) && integer(r.rev, 1, 999999999)) {
         return {kind:r.kind,seq:r.seq,slot:r.slot,rev:r.rev};
     }
-    if ((r.kind === 'reroll' || r.kind === 'lock' || r.kind === 'unlock') && integer(r.rev, 1, 999999999)) return {kind:r.kind,seq:r.seq,rev:r.rev};
-    if ((r.kind === 'pick' || r.kind === 'sell' || r.kind === 'altar') && typeof r.key === 'string' && r.key.length > 0 && r.key.length <= 32) {
-        if (r.kind === 'sell') {
+    if ((r.kind === 'ready' || r.kind === 'reroll' || r.kind === 'lock' || r.kind === 'unlock') && integer(r.rev, 1, 999999999)) return {kind:r.kind,seq:r.seq,rev:r.rev};
+    if ((r.kind === 'pick' || r.kind === 'sell' || r.kind === 'altar' || r.kind === 'gear' || r.kind === 'artifact' || r.kind === 'talent' || r.kind === 'craft') && typeof r.key === 'string' && r.key.length > 0 && r.key.length <= 32) {
+        if (r.kind !== 'pick' && r.kind !== 'altar') {
+            if (r.kind === 'craft' && !craft(r.key)) return;
             if (!integer(r.rev, 1, 999999999)) return;
             return {kind:r.kind,seq:r.seq,key:r.key,rev:r.rev};
         }
@@ -38,6 +40,7 @@ export function check(r: Request | undefined, seq: number, rev: number): OgCode 
 
 export function correlation(data: OgCommand): Pick<OgResult,'kind' | 'requestSeq'> {
     const kind=data.kind;
-    const known=kind==='buy' || kind==='sell' || kind==='lock' || kind==='unlock' || kind==='reroll' || kind==='pick' || kind==='altar';
+    const known=kind==='buy' || kind==='sell' || kind==='lock' || kind==='unlock' || kind==='reroll' || kind==='pick' || kind==='altar' ||
+        kind==='gear' || kind==='artifact' || kind==='talent' || kind==='ready' || kind==='craft';
     return {kind:known ? kind : 'invalid',requestSeq:integer(data.seq,1,999999999) ? data.seq : 0};
 }

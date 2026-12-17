@@ -4,6 +4,7 @@ import csv
 import hashlib
 import io
 import json
+import os
 import subprocess
 from collections import Counter
 from dataclasses import asdict, dataclass
@@ -15,8 +16,11 @@ ADDON = HERE.parents[1] / 'addon'
 
 
 def lua_hash():
-    root = ADDON / 'game/scripts/vscripts'
-    digest = hashlib.sha256((HERE / 'match.lua').read_bytes())
+    root = ADDON / os.getenv('OG_SIM_LUA', 'game/scripts/vscripts')
+    digest = hashlib.sha256()
+    for path in sorted(HERE.glob('*.lua')):
+        digest.update(path.name.encode())
+        digest.update(hashlib.sha256(path.read_bytes()).digest())
     for path in sorted(root.rglob('*.lua')):
         digest.update(path.relative_to(root).as_posix().encode())
         digest.update(hashlib.sha256(path.read_bytes()).digest())
@@ -30,8 +34,11 @@ class SimulationConfig:
     players: int = 8
     economy_ops: int = 0
     duels: int = 0
+    mode: str = 'engine'
 
     def __post_init__(self) -> None:
+        if self.mode not in ('engine', 'simple'):
+            raise ValueError('invalid combat mode')
         if self.seed < 0 or self.seed + self.matches > 2**31:
             raise ValueError("seed range outside int32")
         if self.matches < 1:
@@ -44,7 +51,7 @@ class SimulationConfig:
 
 @dataclass
 class SimulationResult:
-    config: dict[str, int]
+    config: dict[str, int | str]
     metrics: dict[str, Any]
     events: list[dict[str, Any]]
     replay_hash: str
@@ -56,17 +63,22 @@ def metrics(events, config):
     excluded = set(failed)
     counts = Counter()
     groups = {key: Counter() for key in (
+        'combat', 'adapter', 'stock_casts', 'casts_by_source',
         'purchases', 'sales', 'pairs', 'winning_pairs', 'cards', 'winning_cards', 'strategies', 'strategy_wins', 'hybrid', 'progression',
         'gold', 'durations', 'exhaustion', 'economy_sources', 'school_levels', 'bonuses')}
     for e in events:
         if e.get('seed') in excluded:
             continue
         kind, data = e['type'], e['data']
-        if kind == 'finish':
+        if kind == 'combat_diagnostic':
+            counts['combat_diagnostics'] += 1
+        elif kind == 'finish':
             counts['matches_completed'] += 1
             counts['rounds'] += e['round']
         elif kind == 'duel':
             counts['duels'] += 1
+            for key in ('combat', 'adapter', 'stock_casts', 'casts_by_source'):
+                groups[key].update(data.get(key, {}))
             counts['damage'] += data['damage_a'] + data['damage_b']
             groups['durations'][str(data['duration'])] += 1
         elif kind == 'pool':
@@ -98,7 +110,7 @@ def metrics(events, config):
                 if op['reason'] == 'interest':
                     counts['interest'] += op['delta']
     totals = {k: counts[k] for k in ('matches_completed', 'rounds', 'duels', 'damage',
-                                     'pool_checks', 'economy_ops', 'interest')}
+                                     'pool_checks', 'economy_ops', 'interest', 'combat_diagnostics')}
     return {**totals, **{k: dict(v) for k, v in groups.items()}, 'failure_seeds': failed,
             'economy_ops_requested': config.economy_ops, 'duels_requested': config.duels,
             'workload_met': counts['economy_ops'] >= config.economy_ops and counts['duels'] >= config.duels,
@@ -111,8 +123,9 @@ class SimulationRunner:
 
     def run(self):
         c = self.config
-        command = ['luajit', str(HERE / 'match.lua'), str(c.seed), str(c.matches), str(c.players)]
-        contract = {'engine_equivalence': 'not_claimed', 'model': 'LuaJIT Match + Core',
+        command = ['luajit', str(HERE / 'match.lua'), str(c.seed), str(c.matches), str(c.players), c.mode]
+        model = 'Core' if c.mode == 'simple' else 'Combat + EngineDuel'
+        contract = {'engine_equivalence': 'not_claimed', 'model': 'LuaJIT Match + ' + model,
                     'lua_sha256': lua_hash()}
         events = [{'type': 'config', 'data': asdict(c), 'contract': contract}]
         with subprocess.Popen(command, cwd=ADDON, stdout=subprocess.PIPE,

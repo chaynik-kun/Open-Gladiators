@@ -7,23 +7,25 @@ import { Core, DamageContext } from './combat_core';
 
 interface Trigger {
     id: string; event: EventName; side?: 'actor' | 'target'; chance?: number; cooldown?: number; limit?: number;
+    every?: number; priority?: number; passive?: boolean;
     when?: (event: CombatEvent) => boolean;
 }
 export function subscribe(core: Core, owner: number, rule: Trigger, fire: (event: CombatEvent) => void) {
-    let uses = 0, ready = core.now;
+    let count = 0, uses = 0, ready = core.now;
     const seen: Record<string,boolean> = {};
     return core.bus.on(rule.event, event => {
         if (event.name !== 'ON_BATTLE_START' && event.name !== 'ON_BATTLE_END' && event.data[rule.side ?? 'actor'] !== owner) return;
-        if (seen[event.chainId] || core.now < ready || (rule.limit !== undefined && uses >= rule.limit)) return;
+        if (seen[event.chainId] || (rule.limit !== undefined && uses >= rule.limit)) return;
         if (rule.when && !rule.when(event)) return;
+        if (++count % Math.max(1,rule.every ?? 1) !== 0 || core.now < ready) return;
         seen[event.chainId] = true;
         core.stats.count(owner,rule.id,'attempts',1);
-        if (!core.roll(core.value(owner,'procChance',rule.chance ?? 1))) return;
+        if (!rule.passive && !core.roll(core.value(owner,'procChance',rule.chance ?? 1))) return;
         uses++;
         ready = core.now + (rule.cooldown ?? 0);
         core.stats.count(owner,rule.id,'procs',1);
         fire(event);
-    });
+    }, rule.priority);
 }
 
 interface Passive { id: string; school: School; level: number; stat: string; value: number; hostile?: boolean; factor?: number }
@@ -78,7 +80,7 @@ export function equip(engine: EngineDuel, unit: CDOTA_BaseNPC, enemy: CDOTA_Base
     }
 
     if (available(levels,'ember',kiln.level)) {
-        engine.effects.define('kiln_ash',{kind:'damage',amount:kiln.burn,period:kiln.interval,ticks:kiln.ticks});
+        engine.effects.define('kiln_ash',{harmful:true,kind:'damage',amount:kiln.burn,period:kiln.interval,ticks:kiln.ticks});
         subscribe(core,owner,{id:'kiln',event:'ON_ATTACK_LANDED',when:e=>e.data.target === target && live()}, () => {
             engine.effects.apply('kiln_ash',unit,enemy,core.now);
             engine.hit(unit,enemy,'kiln',kiln.impact,'pure','proc');

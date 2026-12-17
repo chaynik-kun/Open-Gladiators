@@ -1,5 +1,9 @@
 # AGENTS.md — Open Gladiators
 
+## Phase 5 — офлайн по распоряжению владельца
+
+До отдельного разрешения не запускать Dota 2, Steam и Workshop Tools и не диагностировать RDP/D3D. Состояние и команды в [отчёте Phase 5](reports/PHASE5_OFFLINE.md). Тег `phase-4-offline-validated` неизменяем. Для Windows Python suite в Git Bash поставить `/c/Program Files/Git/cmd` первым в PATH.
+
 ## Фаза 1 — проверка на арене пройдена
 
 При добавлении боевых эффектов используйте EngineDuel из og/combat_engine.ts. Сначала проверяйте npm --prefix addon run build:vscripts и npm --prefix addon test, затем нативную арену. В тестах согласуйте часы дуэли с GetGameTime.

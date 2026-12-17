@@ -1,3 +1,4 @@
+import {schedule} from './schedule';
 export interface PveOpponent {
     readonly style: 'brawler' | 'skirmisher' | 'guardian' | 'boss';
     readonly model: string;
@@ -26,12 +27,9 @@ const boss: PveOpponent = {
 };
 
 export const pveOpponents = [brawler, skirmisher, guardian, boss];
-const rotation = [skirmisher, guardian, brawler];
-
-export function opponentForRound(round: number): PveOpponent {
-    if (round <= 1) return brawler;
-    if (round === 5) return skirmisher;
-    if (round === 10) return guardian;
-    if (round >= 15 && round % 5 === 0) return boss;
-    return rotation[round % rotation.length];
+export function opponentForRound(round:number):PveOpponent {
+    if (round===schedule.boss) return boss;
+    if (round===schedule.neutrals[0]) return skirmisher;
+    if (round===schedule.neutrals[1]) return guardian;
+    return brawler;
 }

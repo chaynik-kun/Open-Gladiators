@@ -99,6 +99,7 @@ assert.ok(cameraDistances.at(-1)>preparationDistance && cameraDistances.at(-1)<1
 const players={1:{rank:2,id:0,opponent:1,hp:20,hero:'axe'},2:{rank:1,id:1,opponent:0,hp:30,hero:'sven'}};
 tableListener('og_match','state',{phase:'battle',players,round:2});
 subscriptions.get('og_live')({round:2,fighters:{1:{hp:120,maxHp:300,shield:77,damage:42,taken:31,healing:8,absorbed:23,procs:4,effects:{1:'guard'}}}});
+assert.match(byId('#OgStats').text,/42.*31.*8.*23.*4/);
 assert.match(byId('#OgFight').text,/120.*300.*77.*42.*31.*8.*23.*4.*Guard/);
 assert.match(byId('#OgPrompt').text,/Sven/);
 tableListener('og_match','state',{phase:'finished',players,winner:1,round:2});
@@ -107,6 +108,48 @@ assert.match(text(byId('#OgBuild')), /Gale.*2/);
 assert.match(text(byId('#OgLedger')), /Card Buy.*-5/);
 assert.equal(byId('#OgFight').text,'');
 console.log('PASS: Panorama preserves sparse slots, uses server revisions, retains identical views and reflects confirmed purchases');
+const reward = id=>({id,en:id,ru:'ру'+id,descEn:'Effect '+id,descRu:'эффект'});
+const push=(key,data)=>tableListener('og_match',key,data);
+push('catalogue',{heroes:{1:{id:'axe',school:'stone',attack:53,hp:1100,range:150,speed:285}},pages:{gear:1,artifact:1},craftRound:16,talentLevel:2,thresholds:{1:4,2:10,3:20,4:40},triggers:{1:'crit',2:'shield'},operations:{1:'shield',2:'heal'},recipes:{crit_shield:{trigger:'crit',op:'shield',amount:95},shield_heal:{trigger:'shield',op:'heal',amount:70}}});
+push('profile_axe',{en:'Axe',ru:'Акс',passive:reward('Pact'),ultimate:reward('Moon'),talents:{1:reward('Root'),2:reward('Reef')}});
+push('gear_1',{entries:{1:reward('Lance'),2:reward('Armor'),3:reward('Bow')}});
+push('artifact_1',{entries:{1:reward('Codex'),2:reward('Gem'),3:reward('Ash')}});
+Object.assign(players[2],{gold:315,ready:1,loss:8,build:{gale:3},gear:{1:'Armor'}});
+const prep=round=>push('state',{phase:'prepare',players,round,ends:130,active:{stone:1}});
+prep(15);
+const update=(n,changes={})=>snapshot({...reconnectSnapshot,round:15,version:n,seq:n+1,rev:n+5,...changes});
+update(9);
+assert.match(text(byId('#OgProfile')),/Pact.*Moon/);
+assert.ok([...panels.values()].some(p=>p.image?.endsWith('/custom_game/stone.svg')));
+assert.match(text(byId('#OgPlayers')),/315.*8.*Ready/);
+const press=(id,label)=>{
+    const btn=byId(id).children.find(x=>text(x).includes(label));
+    assert.ok(btn?.events.onactivate,`${id} ${label}`);btn.events.onactivate();
+};
+press('#OgPlayers','Sven');
+assert.match(text(byId('#OgBookBody')),/Armor/);
+assert.match(text(byId('#OgBookBody')),/Gale.*3/);
+press('#OgTools','Atlas');
+assert.match(text(byId('#OgBookBody')),/Effect Bow/);
+assert.doesNotMatch(text(byId('#OgTools')),/Forge/);
+press('#OgActions','Ready');command({kind:'ready',seq:11,rev:14});
+let version=10;
+for(const [kind,options] of [['talent',['Root','Reef']],['gear',['Lance','Armor','Bow']],['artifact',['Codex','Gem','Ash']]]) {
+    update(version,{ready:1,choice:{kind,options,round:15}});
+    assert.equal(byId('#OgBookBody').children.length,options.length);
+    press('#OgBookBody',options[1]);command({kind,key:options[1],seq:version+2,rev:version+5});
+    version++;
+}
+prep(16);update(13,{round:16,gear:{1:'Armor'},artifacts:{1:'Gem'},talents:{1:'Reef'}});
+assert.match(text(byId('#OgProfile')),/Reef.*Armor.*Gem/);
+press('#OgTools','Forge');
+press('#OgBookBody','Critical');press('#OgBookBody','Shield +95');press('#OgBookBody','Apply');
+command({kind:'craft',key:'crit_shield',seq:15,rev:18});
+update(14,{round:16,custom:{trigger:'crit',op:'shield',amount:95}});
+assert.match(text(byId('#OgProfile')),/Critical.*Shield/);
+push('state',{phase:'battle',round:17,players});
+assert.doesNotMatch(text(byId('#OgTools')),/Forge/);
+console.log('PASS: profiles, atlas, inspect, choices, ready and round-gated forge');
 const xml=readFileSync('content/panorama/layout/custom_game/hud.xml','utf8');
 for(const id of panels.keys()) if(typeof id==='string') assert.ok(xml.includes(`id="${id.slice(1)}"`),id);
 for(const lang of ['english','russian']) {

@@ -25,7 +25,9 @@ export class Economy {
     }
 
     public balance(): number { return this.gold; }
-    public preview(): number { return Math.floor(Math.min(this.gold, this.interestCap) * this.interestRate); }
+    extraRate=0;
+    extraIncome=0;
+    public preview(): number { return Math.floor(Math.min(this.gold, this.interestCap) * (this.interestRate+this.extraRate)); }
     public logSize(): number { return this.entries.length; }
     public log(): EconomyEntry[] { return this.entries.slice(); }
 
@@ -47,7 +49,7 @@ export class Economy {
     settle(round: number, bonus: number): void {
         if (this.seen['round_income:'+round]) return;
         this.bankInterest(round);
-        this.credit('round_income',round,this.roundIncome,round);
+        this.credit('round_income',round,this.roundIncome+this.extraIncome,round);
         if (bonus > 0) this.credit('battle_win',round,bonus,round);
     }
 

@@ -1,3 +1,7 @@
+import { craft, Rune, Reward } from './p5';
+import { artifacts, gear, profiles } from './loot';
+import { rewards } from './loadout';
+import { isPve, potentialLoss, schedule } from './schedule';
 import { BotPolicy, decide, BotOffer, BotOwnedCard } from './bot_policy';
 import { card, cards, hero, heroes, rules, School, schools } from './catalog';
 import { Pool } from './card_pool';
@@ -14,6 +18,9 @@ export interface Seat {
     hero: string;
     hp: number;
     strategy: BotPolicy;
+    gear:string[]; artifacts:string[]; talents:string[]; custom?:Rune;
+    choice?:{kind:'gear'|'artifact'|'talent'; options:string[]; round:number};
+    ready:boolean; freeRolls:number; discount:number;
     wins: number;
     losses: number;
     rev: number;
@@ -31,11 +38,11 @@ export interface Duel { readonly id: number; readonly a: number; readonly b?: nu
 export interface Result { readonly round: number; readonly a: number; readonly b?: number; readonly victor?: number }
 
 const edges: Record<Phase,Phase[]> = {
-    lobby:['selection'], selection:['prepare'], prepare:['pairing'], pairing:['battle'],
+    lobby:['selection'], selection:['prepare'], prepare:['pairing','prepare'], pairing:['battle'],
     battle:['settlement'], settlement:['prepare','finished'], finished:[],
 };
-const config = {maxRound:24, startingHp:40, pveEvery:5, neutralLoss:3, baseLoss:6, lossStep:3,
-    maxMoves:8, saveAboveHp:12, saveFraction:0.5};
+const config = {startingHp:40,
+    maxMoves:8, saveAboveHp:12};
 const policies: BotPolicy[] = ['aggressive','economic','balanced','mono-school','hybrid'];
 
 const MOD = 2147483647;
@@ -78,7 +85,7 @@ export class Match {
         const shop = new Shop(this.pool,id,this.seed,this.active);
         const economy = new Economy(rules.start,rules.income,rules.rate,rules.cap,id);
         const calculator = new Progression();
-        this.players.push({id,bot,connected:!bot,hero:'',hp:config.startingHp,strategy:policies[(this.initialSeed+id)%policies.length],wins:0,losses:0,rev:0,seq:0,calculator,offers:shop.offers,build:shop.owned,shop,economy,progression:{...calculator.calculate(levels),levels}});
+        this.players.push({id,bot,gear:[],artifacts:[],talents:[],ready:false,freeRolls:0,discount:0,connected:!bot,hero:'',hp:config.startingHp,strategy:policies[(this.initialSeed+id)%policies.length],wins:0,losses:0,rev:0,seq:0,calculator,offers:shop.offers,build:shop.owned,shop,economy,progression:{...calculator.calculate(levels),levels}});
     }
     public addHuman(id: number): boolean {
         if (this.phase !== 'lobby' || !position(id, this.size) || this.player(id)) return false;
@@ -114,8 +121,26 @@ export class Match {
             p.hero = r.key; return true;
         }
         if (this.phase !== 'prepare') return false;
-        if (r.kind === 'reroll' && !p.shop.locked && r.rev === p.rev && p.economy.balance() >= rules.reroll) {
-            if (!p.economy.spend('reroll', p.rev, rules.reroll, this.round)) return false;
+        if (r.kind !== 'altar' && r.rev !== p.rev) return false;
+        if (r.kind==='ready') { p.ready=!p.ready; p.rev++; return true; }
+        if (r.kind==='craft' && this.round>=schedule.craft && r.key) {
+            const recipe=craft(r.key);
+            if (!recipe) return false;
+            p.custom=recipe; p.rev++; return true;
+        }
+        if (p.choice && r.kind===p.choice.kind && r.key && p.choice.options.includes(r.key)) {
+            const list=r.kind==='gear'?p.gear:r.kind==='artifact'?p.artifacts:p.talents;
+            if (list.includes(r.key)) return false;
+            list.push(r.key);
+            p.choice=undefined;
+            const reward=rewards(p).find(x=>x.id===r.key);
+            p.freeRolls+=reward?.freeRolls??0;
+            this.recalculate(p); p.rev++; return true;
+        }
+        if (r.kind === 'reroll' && !p.shop.locked) {
+            const cost=p.freeRolls>0?0:Math.max(0,rules.reroll-p.discount);
+            if (!p.economy.spend('reroll', p.rev, cost, this.round)) return false;
+            if (p.freeRolls>0) p.freeRolls--;
             this.shop(p); return true;
         }
         if (r.kind === 'lock' && r.rev === p.rev) { const ok = p.shop.lock(); if (ok) p.rev++; return ok; }
@@ -150,7 +175,45 @@ export class Match {
             if (!c) continue;
             for (const tag of c.tags) levels[tag] += count;
         }
+        p.discount=0; p.economy.extraRate=0; p.economy.extraIncome=0;
+        for (const reward of rewards(p)) {
+            if (reward.school && this.active.includes(reward.school)) levels[reward.school]+=reward.levels??0;
+            p.economy.extraRate+=reward.interest??0;
+            p.economy.extraIncome+=reward.income??0;
+            p.discount+=reward.discount??0;
+        }
         p.progression = {...p.calculator.calculate(levels),levels};
+        if (p.progression.gladiatorLevel<schedule.talentLevel && p.choice?.kind==='talent') p.choice=undefined;
+        if (!p.choice && p.talents.length===0 && p.progression.gladiatorLevel>=schedule.talentLevel) {
+            p.choice={kind:'talent',options:profiles[p.hero].talents.map(t=>t.id),round:this.round};
+        }
+    }
+
+    private offerReward(p:Seat,kind:'artifact'|'gear'):void {
+        const source=kind==='gear'?gear:artifacts;
+        const candidates=source.filter(x=>!p.gear.includes(x.id) && !p.artifacts.includes(x.id) && (!x.school || this.active.includes(x.school)));
+        const options:string[]=[];
+        while (options.length<3 && candidates.length>0) options.push(candidates.splice(this.random()%candidates.length,1)[0].id);
+        p.choice={kind,options,round:this.round};
+    }
+
+    private choose(p:Seat):void {
+        for (let i=0;i<2 && p.choice;i++) {
+            const q=p.choice;
+            const source:Reward[]=q.kind==='gear'?gear:q.kind==='artifact'?artifacts:profiles[p.hero].talents;
+            let best=q.options[0], score=-1;
+            for (const id of q.options) {
+                const x=source.find(a=>a.id===id)!;
+                let value=x.school===hero(p.hero)?.school?4:0;
+                if (p.strategy==='economic' && (x.income || x.interest || x.freeRolls)) value+=3;
+                for (const r of x.runes) {
+                    const defensive=['shield','heal','save','revive','armor'].includes(r.op);
+                    value+=defensive===(p.hp<=15 || p.strategy==='balanced')?2:1;
+                }
+                if (value>score) { best=id; score=value; }
+            }
+            if (!this.apply(p,{kind:q.kind,key:best,seq:0,rev:p.rev})) throw new Error('invalid timeout reward');
+        }
     }
 
     private prepare(): void {
@@ -158,6 +221,10 @@ export class Match {
         this.enter('prepare');
         for (const p of this.players) if (p.hp > 0) {
             p.altar = undefined;
+            p.ready=false; p.freeRolls=0;
+            for (const x of rewards(p)) p.freeRolls+=x.freeRolls??0;
+            if (schedule.artifacts.includes(this.round)) this.offerReward(p,'artifact');
+            else if (isPve(this.round-1)) this.offerReward(p,'gear');
             this.shop(p);
         }
     }
@@ -172,29 +239,51 @@ export class Match {
         const act = (kind:string,slot?:number,key?:string)=>this.apply(p,{kind,slot,key,seq:0,rev:p.rev});
         if (p.altar === undefined) act('altar',undefined,activeSchool);
         if (p.shop.locked) act('unlock');
-        let sold = false;
-        for (let step=0;step<config.maxMoves;step++) {
-            const offers: BotOffer[] = [], owned: BotOwnedCard[] = [];
-            for (const c of cards) {
-                const count = p.build[c.id] ?? 0;
-                if (count > 0) owned.push({id:c.id,card:c,count});
-                const slot=p.offers.indexOf(c.id)+1;
-                if (slot > 0 && count < c.maxLevel && c.tags.some(t=>p.progression.rarities[t]>=c.rarity)) offers.push({slot,card:c});
+        const rival=p.previous===undefined?undefined:this.player(p.previous);
+        const threats:string[]=[];
+        if (rival) for (const id of Object.keys(rival.build)) {
+            const c=card(id);
+            if (c) {
+                threats.push(c.effect);
+                for (const r of c.runes??[]) threats.push(r.op);
             }
+        }
+        for (let step=0;step<config.maxMoves;step++) {
+            const owned:BotOwnedCard[]=[];
+            for (const id of Object.keys(p.build).sort()) owned.push({id,card:card(id)!,count:p.build[id]!});
             const full=owned.length>=rules.buildLimit;
             const gold=p.economy.balance();
-            const reserve=p.strategy==='economic' && this.round>1 && p.hp>config.saveAboveHp ? Math.min(rules.cap,(this.round-1)*rules.income*config.saveFraction) : 0;
-            const view={gold:Math.max(0,gold-reserve),round:this.round,locked:p.shop.locked,activeSchool,owned,
-                offers:offers.filter(x=>!full || p.build[x.card.id]!==undefined)};
-            const buy=decide(p.strategy,view,'buy');
-            if (buy?.kind==='buy' && act('buy',buy.slot)) continue;
-            const upgrade=offers.find(x=>x.card.rarity>1 && x.card.tags.includes(activeSchool));
-            if (upgrade && full && !sold && gold>=upgrade.card.price && !p.build[upgrade.card.id]) {
-                const sale=decide(p.strategy,{...view,owned:owned.filter(x=>x.count===1 && !x.card.tags.includes(activeSchool))},'sell');
-                if (sale?.kind==='sell' && act('sell',undefined,sale.id)) { sold=true; continue; }
+            const reserve=p.strategy==='economic' && p.hp>config.saveAboveHp && this.round>2 ? Math.min(rules.cap,Math.floor(this.round*rules.income/5)) : 0;
+            const offers:BotOffer[]=[];
+            for (let i=0;i<p.offers.length;i++) {
+                const c=card(p.offers[i]);
+                if (c && c.tags.some(t=>p.progression.rarities[t]>=c.rarity)) offers.push({slot:i+1,card:c});
             }
-            if (view.offers.some(x=>x.card.tags.includes(activeSchool)) && decide(p.strategy,view,'lock')) act('lock');
-            else if (view.gold>=rules.reroll+rules.income*config.saveFraction && decide(p.strategy,view,'reroll') && act('reroll')) continue;
+            const view={gold,round:this.round,locked:p.shop.locked,activeSchool,owned,offers,threats};
+            const rare=offers.filter(x=>x.card.rarity>1 && p.build[x.card.id]===undefined).sort((a,b)=>b.card.rarity-a.card.rarity);
+            const upgrade=rare[0]?.card;
+            if (upgrade && full && step+1<config.maxMoves && (upgrade.rarity===3 || upgrade.tags.includes(activeSchool))) {
+                const candidates=owned.filter(x=>x.card.rarity<upgrade.rarity &&
+                    x.count<config.maxMoves-step && gold+Math.floor(x.card.price*rules.sellRatio)*x.count>=upgrade.price &&
+                    upgrade.tags.some(t=>p.shop.rarityUnlocked(upgrade.rarity,p.progression.levels[t]-(x.card.tags.includes(t)?x.count:0))));
+                candidates.sort((a,b)=>a.count-b.count);
+                const victim=candidates[0];
+                if (victim !== undefined) {
+                    for (let n=0;n<victim.count;n++) if (!act('sell',undefined,victim.id)) return;
+                    step+=victim.count-1;
+                    if (!act('buy',rare[0].slot)) return;
+                    step++;
+                    continue;
+                }
+            }
+            const legal=offers.filter(x=>!full || p.build[x.card.id]!==undefined);
+            const focus=legal.filter(x=>x.card.rarity===3 || x.card.tags.includes(activeSchool) || (p.build[x.card.id]??0)>0);
+            const shortlist=focus.length>0?focus:owned.length<2 || p.hp<=config.saveAboveHp ? legal:[];
+            const budget=shortlist.some(x=>x.card.rarity>1)?gold:Math.max(0,gold-reserve);
+            const buy=decide(p.strategy,{...view,gold:budget,offers:shortlist},'buy');
+            if (buy?.kind==='buy' && act('buy',buy.slot)) continue;
+            if (shortlist.length>0 && decide(p.strategy,view,'lock')) act('lock');
+            else if (budget>=rules.reroll+100 && decide(p.strategy,{...view,gold:budget,offers:[]},'reroll') && act('reroll')) continue;
             return;
         }
     }
@@ -202,9 +291,22 @@ export class Match {
     private beginBattle(): void {
         const remaining = this.players.filter(p => p.hp > 0);
         this.duels = [];
-        for (const p of remaining) if (p.bot || !p.connected) this.botTurn(p);
+        for (const p of remaining) {
+            this.choose(p);
+            if (this.round===schedule.craft && !p.custom) {
+                const key=p.strategy==='aggressive'?'attack_magical':p.strategy==='hybrid'?'hurt_poison':'attack_shield';
+                this.apply(p,{kind:'craft',key,rev:p.rev,seq:0});
+            }
+            if (p.bot || !p.connected) this.botTurn(p);
+            this.choose(p);
+        }
+        if (this.round===schedule.craft) { this.prepare(); return; }
         this.enter('pairing');
-        const pve = this.round === 1 || this.round % config.pveEvery === 0;
+        const pve = isPve(this.round);
+        if (!pve && remaining.length%2===1) {
+            const bye=remaining.splice(this.round%remaining.length,1)[0];
+            bye.economy.settle(this.round,0);
+        }
         while (remaining.length > 0) {
             const a = remaining.shift()!;
             let b: Seat | undefined;
@@ -237,7 +339,7 @@ export class Match {
                 if (won) p.wins++;
                 else {
                     p.losses++;
-                    p.hp = Math.max(0, p.hp - (duel.b === undefined ? config.neutralLoss : config.baseLoss + Math.floor(this.round/config.lossStep)));
+                    p.hp = Math.max(0, p.hp - potentialLoss(this.round));
                 }
                 p.economy.settle(this.round,won ? rules.win : 0);
                 if (p.hp === 0) {
@@ -248,7 +350,7 @@ export class Match {
             }
         }
         const living = this.players.filter(p => p.hp > 0);
-        if (living.length <= 1 || this.round >= config.maxRound) {
+        if (living.length <= 1) {
             this.winner = this.standings()[0].id;
             for (const p of living) {
                 p.build = {...p.build};

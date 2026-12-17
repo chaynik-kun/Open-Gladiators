@@ -2,6 +2,7 @@
 /logs/
 /dist/
 /research/private/
+/scripts/simulation/.p5_lua/
 /tools/*
 !/tools/README.md
 !/tools/hermes-mcp.example.yaml

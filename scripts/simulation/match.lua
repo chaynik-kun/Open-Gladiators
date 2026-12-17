@@ -1,5 +1,8 @@
 assert(jit, 'LuaJIT required')
-package.path = 'game/scripts/vscripts/?.lua;' .. package.path
+package.path = (os.getenv('OG_SIM_LUA') or 'game/scripts/vscripts') .. '/?.lua;../scripts/simulation/?.lua;' .. package.path
+local model = arg[4] or 'engine'
+assert(model=='engine' or model=='simple','combat mode')
+local headless = model=='engine' and require('headless')
 local new = require('lualib_bundle').__TS__New
 local Match = require('og.match').Match
 local Core = require('og.combat_core').Core
@@ -20,8 +23,18 @@ local function encode(v)
 end
 
 local seed, match
+local output=print
 local function emit(kind,data)
-    print(encode({seed=seed,round=match and match.round or 0,type=kind,data=data}))
+    output(encode({seed=seed,round=match and match.round or 0,type=kind,data=data}))
+end
+
+-- 诊断信息也走事件流，保留外层统计脚本的输出钩子
+local function diagnostic(message,detail)
+    if type(message)=='string' and message:match('^%[combat%] ') then
+        emit('combat_diagnostic',{message=message})
+    else
+        error(tostring(message)..' '..tostring(detail or ''),0)
+    end
 end
 
 local function fighter(core,id,p,round)
@@ -96,6 +109,7 @@ local function snapshots()
 end
 
 local function play(players)
+    local battle = headless and headless()
     match = new(Match,seed,players)
     assert(match:start() and match:advance(),'start')
     while match.phase~='finished' do
@@ -104,14 +118,22 @@ local function play(players)
         for _,p in ipairs(match:seats()) do
             if p.hp>0 then emit('shop',{id=p.id,offers=p.offers,locked=p.shop.locked,gold=p.economy:balance()}) end
         end
-        assert(match:advance() and match.phase=='battle','battle')
-        checkPool()
-        for _,p in ipairs(match:seats()) do
-            if p.hp>0 then emit('build',{id=p.id,build=p.build,level=p.progression.gladiatorLevel,
-                gold=p.economy:balance(),locked=p.shop.locked,altar=p.altar}) end
+        local round=match.round
+        assert(match:advance(),'advance')
+        if match.phase=='prepare' then
+            assert(match.round==round+1,'prepare stalled')
+            emit('prepare_only',{round=round})
+        else
+            assert(match.phase=='battle','battle')
+            checkPool()
+            for _,p in ipairs(match:seats()) do
+                if p.hp>0 then emit('build',{id=p.id,build=p.build,level=p.progression.gladiatorLevel,
+                    gold=p.economy:balance(),locked=p.shop.locked,altar=p.altar}) end
+            end
+            if battle then battle(match,emit)
+            else for _,d in ipairs(match.duels) do duel(d) end end
+            assert(match:advance(),'settle')
         end
-        for _,d in ipairs(match.duels) do duel(d) end
-        assert(match:advance(),'settle')
     end
     checkPool()
     for _,p in ipairs(match:seats()) do
@@ -130,6 +152,8 @@ local first, count, players = tonumber(arg[1]), tonumber(arg[2]), tonumber(arg[3
 for i=0,count-1 do
     seed, match = first+i, nil
     emit('match_start',{players=players})
+    print=diagnostic
     local ok,err = pcall(play,players)
+    print=output
     if not ok then emit('failure',{error=tostring(err)}) end
 end

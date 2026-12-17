@@ -61,6 +61,32 @@ class SimulationTests(unittest.TestCase):
 
     def test_real_match(self):
         result = SimulationRunner(SimulationConfig(matches=1)).run()
+        self.assertEqual(result.contract['model'], 'LuaJIT Match + Combat + EngineDuel')
+        self.assertEqual(result.metrics['failure_seeds'], [])
+        combat = result.metrics['combat']
+        for key in ('attacks', 'casts', 'mana', 'healed', 'absorbed', 'procs', 'magical'):
+            self.assertGreater(combat[key], 0, key)
+        self.assertAlmostEqual(combat['damage'], result.metrics['damage'])
+        self.assertGreater(result.metrics['adapter']['mana_spent'], 0)
+        self.assertGreater(result.metrics['adapter']['filtered'], 0)
+        self.assertGreater(sum(result.metrics['stock_casts'].values()), 0)
+        self.assertTrue(all(e['data']['duration'] <= 32 for e in result.events if e['type'] == 'duel'))
+
+        self.assertGreater(result.metrics['combat']['ultimate_procs'], 0)
+        self.assertGreater(result.metrics['combat']['gear_procs'], 0)
+        duels = [e for e in result.events if e['type'] == 'duel']
+        self.assertNotIn(16, {e['round'] for e in duels})
+        self.assertTrue(any(e['type'] == 'prepare_only' and e['data']['round'] == 16
+                            and e['round'] == 17 for e in result.events))
+        for event in duels:
+            self.assertEqual(event['data']['b'] == -1, event['round'] in (5, 10, 15, 20))
+
+    def test_p5_engine_fixtures(self):
+        subprocess.run(['luajit', '../scripts/simulation/p5_engine.lua'],
+                       cwd=ROOT.parent / 'addon', check=True)
+
+    def test_p5_simple_mode(self):
+        result = SimulationRunner(SimulationConfig(matches=1, mode='simple')).run()
         self.assertEqual(result.contract['model'], 'LuaJIT Match + Core')
         self.assertEqual(result.metrics['failure_seeds'], [])
         self.assertGreater(result.metrics['damage'], 0)

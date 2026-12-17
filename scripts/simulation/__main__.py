@@ -11,6 +11,7 @@ from .runner import SimulationConfig, SimulationRunner, render_csv
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--mode", choices=("engine", "simple"), default="engine")
     parser.add_argument("--matches", type=int, default=20)
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--players", type=int, default=8)
@@ -26,6 +27,7 @@ def main() -> int:
         players=args.players,
         economy_ops=args.economy_ops,
         duels=args.duels,
+        mode=args.mode,
     )).run()
     args.out.parent.mkdir(parents=True, exist_ok=True)
     if args.format in ("json", "both"):

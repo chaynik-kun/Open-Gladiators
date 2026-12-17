@@ -32,6 +32,7 @@ local function runMatch(seed, people)
     local count, sawPve, sawPvp = 0, false, false
     while m.phase ~= 'finished' do
         assert(m.phase == 'prepare' and m:advance())
+        if m.phase=="prepare" then assert(m.round==17 and m:advance());count=count+1 end
         assert(#m.duels > 0)
         for _, d in ipairs(m.duels) do
             if d.b == nil then sawPve = true else sawPvp = true end
@@ -39,7 +40,7 @@ local function runMatch(seed, people)
         winBattles(m)
         assert(m:advance())
         count = count + 1
-        assert(count <= 24)
+        assert(count <= 80)
     end
     assert(sawPve and sawPvp and m.winner ~= nil and m.history[#m.history].round == count)
     return m, count

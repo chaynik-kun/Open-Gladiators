@@ -1,9 +1,56 @@
 import { reloadable } from './lib/tstl-utils';
 import { card, heroes, rules } from './og/catalog';
+import { artifacts, gear, profiles } from './og/loot';
+import { craft, craftTriggers, craftOps, Reward } from './og/p5';
+import { potentialLoss, schedule } from './og/schedule';
 import { Combat } from './og/combat';
 import { EngineDuel } from './og/combat_engine';
 import { Match, Seat } from './og/match';
 import { check, correlation, parse } from './og/wire';
+
+function indexed<T>(values:readonly T[]):OgList<T> {
+    const result:OgList<T>={};
+    values.forEach((value,i)=>result[i+1]=value);
+    return result;
+}
+function rewardView({id,en,ru,descEn,descRu,icon}:Reward):OgReward {
+    return {id,en,ru,descEn,descRu,icon};
+}
+function publishPages(kind:'gear'|'artifact', rewards:Reward[]):number {
+    const size=8;
+    let page=0;
+    for (let i=0;i<rewards.length;i+=size) {
+        page++;
+        const entries=indexed(rewards.slice(i,i+size).map(rewardView));
+        CustomNetTables.SetTableValue('og_match',`${kind}_${page}`,{entries});
+    }
+    return page;
+}
+function publishCatalogue():void {
+    const pages={gear:publishPages('gear',gear),artifact:publishPages('artifact',artifacts)};
+    for (const hero of heroes) {
+        const profile=profiles[hero.id];
+        if (!profile) continue;
+        const {en,ru,passive,ultimate,talents}=profile;
+        CustomNetTables.SetTableValue('og_match',`profile_${hero.id}`,{
+            en,ru,passive:rewardView(passive),ultimate:rewardView(ultimate),talents:indexed(talents.map(rewardView))
+        });
+    }
+    const recipes:Record<string,OgRune>={};
+    for (const trigger of craftTriggers) for (const op of craftOps) {
+        const key=`${trigger}_${op}`;
+        const rune=craft(key);
+        if (rune) recipes[key]=rune;
+    }
+    CustomNetTables.SetTableValue('og_match','catalogue',{
+        heroes:indexed(heroes),pages,triggers:indexed(craftTriggers),operations:indexed(craftOps),recipes,
+        thresholds:indexed(rules.thresholds),craftRound:schedule.craft,talentLevel:schedule.talentLevel
+    });
+}
+function rollPrice(p:Seat):number { return p.freeRolls>0 ? 0 : Math.max(0,rules.reroll-p.discount); }
+function loadoutView(p:Seat):OgLoadout {
+    return {gear:indexed(p.gear),artifacts:indexed(p.artifacts),talents:indexed(p.talents),custom:p.custom};
+}
 
 const teams = [DotaTeam.GOODGUYS,DotaTeam.BADGUYS,DotaTeam.CUSTOM_1,DotaTeam.CUSTOM_2,DotaTeam.CUSTOM_3,DotaTeam.CUSTOM_4,DotaTeam.CUSTOM_5,DotaTeam.CUSTOM_6];
 const time = { selection:24, prepare:35, battle:32 };
@@ -60,7 +107,7 @@ export class GameMode {
                 if (this.blocked || !p.connected || p.hp <= 0 || this.match.phase !== (request.kind === 'pick' ? 'selection' : 'prepare')) code='phase';
                 else if (!this.match.act(seat,request)) {
                     const offer = request.kind === 'buy' ? card(p.offers[request.slot!-1]) : undefined;
-                    const cost = request.kind === 'reroll' ? rules.reroll : offer?.price ?? 0;
+                    const cost = request.kind === 'reroll' ? rollPrice(p) : offer?.price ?? 0;
                     if (request.kind === 'reroll' && p.shop.locked) code='locked';
                     else if (cost > p.economy.balance()) code='funds';
                     else if (offer && (p.build[offer.id] ?? 0) >= offer.maxLevel) code='max_level';
@@ -68,7 +115,8 @@ export class GameMode {
                     else code='unavailable';
                 } else {
                     this.sendPrivate(seat,request.kind as OgKind);
-                    if (request.kind === 'pick') { this.camera(p,false); this.publish(); }
+                    if (request.kind === 'pick') this.camera(p,false);
+                    this.publish();
                 }
             }
             const result: OgResult = {...correlation(data),seq:p.seq,rev:p.rev,code};
@@ -83,14 +131,12 @@ export class GameMode {
                 this.sendPrivate(seat);
             }
         });
-        const catalogue: OgCatalogue = {heroes:{}};
-        heroes.forEach((g,i)=>catalogue.heroes[i+1]=g);
-        CustomNetTables.SetTableValue('og_match','catalogue',catalogue);
+        publishCatalogue();
         this.publish();
         GameRules.GetGameModeEntity().SetContextThink('open_gladiators',()=>this.tick(),0.25);
     }
 
-    public Reload(): void { this.publish(); }
+    public Reload(): void { publishCatalogue(); this.publish(); }
 
     private fromSource(source: EntityIndex): CDOTAPlayerController | undefined {
         for (let seat=0;seat<teams.length;seat++) {
@@ -166,7 +212,8 @@ export class GameMode {
             }
         } else if (now >= this.until) {
             this.match.advance();
-            if (this.match.duels.length > 0 && this.wasBattle()) {
+            // 锻造回合结束后直接进入下一轮准备
+            if (this.wasBattle() && this.match.duels.length > 0) {
                 this.until = now+time.battle;
                 if (!this.combat.begin(this.match.duels,id=>this.match.player(id),this.match.round)) this.blocked = true;
                 if (!this.blocked) this.match.seats().forEach(p=>this.camera(p,true));
@@ -235,7 +282,16 @@ export class GameMode {
     private publish(): void {
         const payload: OgPublic = {phase:this.blocked ? 'blocked' : this.match.phase,round:this.match.round,ends:this.until,winner:this.match.winner??-1,players:{},active:{}};
         for (const school of this.match.active) payload.active[school]=1;
-        this.match.standings().forEach((p,i)=>payload.players[p.id+1]={rank:i+1,opponent:this.opponent(p.id),strategy:p.bot?p.strategy:'',id:p.id,hero:p.hero,hp:p.hp,wins:p.wins,losses:p.losses,bot:p.bot?1:0,connected:p.connected?1:0});
+        const risk=this.match.phase==='prepare' || this.match.phase==='battle' ? potentialLoss(this.match.round) : 0;
+        this.match.standings().forEach((p,i)=>{
+            const opponent=this.opponent(p.id);
+            const build:Record<string,number>={};
+            for (const key of Object.keys(p.build)) build[key]=p.build[key]!;
+            payload.players[p.id+1]={...loadoutView(p),rank:i+1,opponent,strategy:p.bot?p.strategy:'',
+                id:p.id,hero:p.hero,hp:p.hp,wins:p.wins,losses:p.losses,bot:p.bot?1:0,connected:p.connected?1:0,
+                gold:p.economy.balance(),ready:p.ready?1:0,level:p.progression.gladiatorLevel,build,
+                loss:p.hp<=0 || (this.match.phase==='battle' && opponent===-2) ? 0 : risk};
+        });
         CustomNetTables.SetTableValue('og_match','state',payload);
     }
 
@@ -255,28 +311,34 @@ export class GameMode {
         const version=base+1;
         this.versions[id]=version;
         const payload: OgPrivate = {
+            ...loadoutView(p),round:this.match.round,ready:p.ready?1:0,
+            choice:p.choice ? {...p.choice,options:indexed(p.choice.options)} : undefined,
             id,hero:p.hero,gold:p.economy.balance(),seq:p.seq,rev:p.rev,altar:p.altar??'',version,ledger:{},
             bank:p.economy.preview(),locked:p.shop.locked ? 1 : 0,progression:p.progression,
-            slots:rules.slots,reroll:rules.reroll,offers:{},build:{},owned:{}
+            slots:rules.slots,reroll:rollPrice(p),offers:{},build:{},owned:{}
         };
         p.economy.log().slice(-16).forEach(({round,source,delta},i)=>payload.ledger[i+1]={round,source,delta});
         p.offers.forEach((key,i)=>{
             const c=card(key);
-            if (c) payload.offers[i+1]={...c,key};
+            if (c) {
+                const {tags,maxLevel,price,rarity,school,kind,effect,value,cooldown,mana,range,descriptionToken,icon}=c;
+                payload.offers[i+1]={key,tags:indexed(tags),maxLevel,price,rarity,school,kind,effect,value,cooldown,mana,range,descriptionToken,icon};
+            }
         });
         for (const key of Object.keys(p.build)) {
             payload.build[key]=p.build[key]!;
             const c=card(key);
             if (c) payload.owned[key]={key,effect:c.effect,maxLevel:c.maxLevel,sell:Math.floor(c.price*rules.sellRatio)};
         }
-        if (!operation || base === 0) {
+        // 空值无法通过增量包清除旧选项
+        if (!operation || base === 0 || p.choice || operation==='sell' || operation==='gear' || operation==='artifact' || operation==='talent' || operation==='craft') {
             CustomGameEventManager.Send_ServerToPlayer(player,'og_private',payload);
             return;
         }
-        const changes: Partial<OgPrivate> = {};
+        const changes: Partial<OgPrivate> = {ready:payload.ready,reroll:payload.reroll};
         if (operation === 'pick') changes.hero=p.hero;
-        else if (operation === 'altar') changes.altar=payload.altar;
-        else {
+        else if (operation === 'altar') { changes.altar=payload.altar; changes.progression=p.progression; }
+        else if (operation !== 'ready') {
             changes.locked=payload.locked;
             if (operation !== 'lock' && operation !== 'unlock') {
                 changes.gold=payload.gold;

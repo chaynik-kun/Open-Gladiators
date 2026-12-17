@@ -17,6 +17,13 @@ function stage(mod: Mod, p: Attack, name: 'start' | 'attack' | 'landed' | 'miss'
     a.duel.core.attack(actor, target, name);
     if (name === 'miss' && p.fail_type === 3) a.duel.core.attack(actor, target, 'dodge');
 }
+function value(mod: Mod, stat: string) {
+    const unit = mod.GetParent();
+    return member(unit)?.duel.core.value(unit.entindex(),stat,0) ?? 0;
+}
+function speed(mod: Mod) {
+    return Math.max(-80,100 * (value(mod,'haste') - value(mod,'slow')));
+}
 const makeModifier = getfenv().class as (this: void, methods: object) => object;
 Object.assign(getfenv(), { modifier_og_combat: makeModifier({
     IsHidden() { return true; },
@@ -26,7 +33,19 @@ Object.assign(getfenv(), { modifier_og_combat: makeModifier({
         ModifierFunction.ON_ATTACK_START, ModifierFunction.ON_ATTACK, ModifierFunction.ON_ATTACK_LANDED,
         ModifierFunction.ON_ATTACK_FAIL, ModifierFunction.ON_ATTACK_RECORD_DESTROY, ModifierFunction.PREATTACK_CRITICALSTRIKE,
         ModifierFunction.EVASION_CONSTANT, ModifierFunction.ON_ABILITY_FULLY_CAST,
-        ModifierFunction.ON_MANA_GAINED, ModifierFunction.ON_DEATH]; },
+        ModifierFunction.PREATTACK_BONUS_DAMAGE, ModifierFunction.ATTACKSPEED_BONUS_CONSTANT,
+        ModifierFunction.MOVESPEED_BONUS_PERCENTAGE, ModifierFunction.ON_MANA_GAINED, ModifierFunction.ON_DEATH]; },
+    CheckState(this: Mod) {
+        const frozen = value(this,'freeze') > 0;
+        return {
+            [ModifierState.STUNNED]: frozen || value(this,'stun') > 0,
+            [ModifierState.FROZEN]: frozen,
+            [ModifierState.SILENCED]: value(this,'silence') > 0,
+        };
+    },
+    GetModifierPreAttack_BonusDamage(this: Mod) { return value(this,'rage'); },
+    GetModifierAttackSpeedBonus_Constant(this: Mod) { return speed(this); },
+    GetModifierMoveSpeedBonus_Percentage(this: Mod) { return speed(this); },
     OnAttackStart(this: Mod, p: Attack) { stage(this, p, 'start'); },
     OnAttack(this: Mod, p: Attack) { stage(this, p, 'attack'); },
     OnAttackLanded(this: Mod, p: Attack) { stage(this, p, 'landed'); },

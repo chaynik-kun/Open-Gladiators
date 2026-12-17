@@ -15,6 +15,7 @@ export interface BotOwnedCard {
 }
 
 export interface BotSnapshot {
+    readonly threats?: readonly string[];
     readonly gold: number;
     readonly round: number;
     readonly locked: boolean;
@@ -37,7 +38,13 @@ function score(policy: BotPolicy, offer: BotOffer, snapshot: BotSnapshot): numbe
     const card = offer.card;
     const schoolMatch = card.tags.includes(snapshot.activeSchool) ? 1 : 0;
     const hybrid = card.tags.length > 1 ? 1 : 0;
-    const value = card.value + card.rarity * 20;
+    const repeatRank=snapshot.owned.find(x=>x.id===card.id)?.count??0;
+    const counter=card.runes?.some(x=>
+        (x.op==='antiheal' && snapshot.threats?.some(t=>t==='heal'||t==='mend'||t==='leech')) ||
+        (x.op==='dispel' && snapshot.threats?.includes('shield')) ||
+        (x.op==='purge' && snapshot.threats?.includes('poison')));
+    const value = card.value + card.rarity * 20 + (counter?60:0) + repeatRank*12 +
+        (snapshot.threats!==undefined ? (card.rarity-1)*300+schoolMatch*80 : 0);
     if (policy === 'aggressive') return value * 100 - card.price;
     if (policy === 'economic') return value * 1000 / card.price - card.price;
     if (policy === 'mono-school') return schoolMatch * 100000 + value;

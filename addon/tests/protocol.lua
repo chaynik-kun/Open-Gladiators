@@ -1,4 +1,4 @@
-package.path = './game/scripts/vscripts/?.lua;' .. package.path
+package.path = (os.getenv('OG_UI_LUA') or './game/scripts/vscripts') .. '/?.lua;' .. package.path
 local parse = require('og.wire').parse
 local result = require('og.wire').decideDuel
 local check = require('og.wire').check
@@ -22,6 +22,19 @@ for _,kind in ipairs({'sell','lock','unlock','reroll'}) do
     assert(cmd.key==(kind=='sell' and 'gale' or nil))
 end
 assert(not parse(nil,{kind='sell',seq=7,rev=2}))
+for kind,key in pairs({gear='shield',artifact='gem',talent='t_1',ready=false,craft='crit_shield'}) do
+    local req={kind=kind,seq=8,key=key or nil,amount=50000}
+    assert(not parse(nil,req))
+    req.rev=3
+    local cmd=parse(nil,req)
+    assert(cmd and cmd.kind==kind and cmd.key==(key or nil) and cmd.seq==8 and cmd.rev==3 and not cmd.amount,kind)
+    assert(require('og.wire').correlation(nil,req).kind==kind)
+    req.rev=3.5
+    assert(not parse(nil,req))
+end
+for _,key in ipairs({'crit','crit_','crit_shield_extra','_heal','foo_bar','shield_shield','crit shield'}) do
+    assert(not parse(nil,{kind='craft',seq=1,rev=1,key=key}))
+end
 assert(result(nil,100,100,false) == 'ongoing')
 assert(result(nil,0,10,false) == 'b')
 assert(result(nil,10,0,false) == 'a')

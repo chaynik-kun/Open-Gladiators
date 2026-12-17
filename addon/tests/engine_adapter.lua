@@ -1,4 +1,4 @@
-package.path = './game/scripts/vscripts/?.lua;' .. package.path
+package.path = (os.getenv('OG_UI_LUA') or './game/scripts/vscripts') .. '/?.lua;' .. package.path
 local now, think, winner, spawned, removed, peak, markers = 0, nil, nil, 0, 0, 0, true
 local listeners, tables, private = {}, {}, {}
 local noop = function() end
@@ -140,6 +140,12 @@ now=26;think()
 local rules=require('og.catalog').rules
 assert(tables.state.phase=='prepare' and private[7].gold==rules.start)
 assert(tables.catalogue.cards==nil and next(tables.state.active))
+assert(tables.catalogue.pages and tables.catalogue.pages.gear>0 and tables.catalogue.pages.artifact>0)
+assert(tables.gear_1.entries[1].descRu and tables.artifact_1.entries[1].descEn)
+assert(tables.profile_sven.talents[2] and tables.profile_sven.ultimate.id)
+assert(tables.catalogue.recipes.crit_shield and not tables.catalogue.recipes.shield_shield)
+assert(tables.state.players[5].gold==rules.start and tables.state.players[5].ready==0)
+assert(tables.state.players[5].loss==require('og.schedule').potentialLoss(nil,1))
 assert(private[7].locked==0 and private[7].bank>=0 and private[7].progression.gladiatorLevel>=1)
 local offer=assert(private[7].offers[1])
 assert(offer.tags[1] and offer.maxLevel>0 and private[7].slots==rules.slots)
@@ -163,6 +169,11 @@ assert(private[7].gold==paid and results[7].code=='stale_seq')
 connected[7]=false;now=29;think();assert(tables.state.players[5].connected==0)
 connected[7]=true;now=32;think();assert(tables.state.players[5].connected==1 and private[7].gold==paid)
 assert(snapshots[7]>before+1)
+assert(tables.state.players[5].build[offer.key]==1 and tables.state.players[5].gold==paid)
+now=33;listeners.og_command(171,{kind='ready',seq=3,rev=private[7].rev})
+assert(private[7].ready==1 and tables.state.players[5].ready==1)
+now=34;listeners.og_command(171,{kind='ready',seq=4,rev=private[7].rev})
+assert(private[7].ready==0 and tables.state.players[5].ready==0)
 now=62;think()
 assert(tables.state.players[5].opponent>=-1)
 now=62.25;think()
@@ -173,7 +184,7 @@ assert(winner and tables.state.phase=='finished' and spawned>16 and spawned==rem
 assert(private[7].build[offer.key] and next(private[7].ledger))
 local ranks={}
 for _,row in pairs(tables.state.players) do
-    assert(row.rank and not ranks[row.rank] and not row.build and not row.offers and not row.gold and not row.ledger)
+    assert(row.rank and not ranks[row.rank] and row.build and row.gold and not row.offers and not row.choice and not row.ledger and not row.seq)
     ranks[row.rank]=true
 end
 local Combat=require('og.combat').Combat
@@ -186,7 +197,7 @@ for _,entry in ipairs(catalog.cards) do
     end
 end
 for _,hero in ipairs(catalog.heroes) do
-    assert(supportedOwners[hero.id],'missing native shop card for '..hero.id)
+    assert(tables['profile_'..hero.id].passive and tables['profile_'..hero.id].talents[2])
 end
 local probe=require('lualib_bundle').__TS__New(Combat)
 local passive={[0]={hero='sven',build={igneous_edge=2,kelp_mail=1,windstep=1}},[1]={hero='axe',build={}}}
@@ -258,15 +269,14 @@ local function neutral(round, id)
     assert(probe:begin({{id=id or 1,a=0,done=false}},function(_,seat) return empty[seat] end,round))
     return units[first+1], units[first]
 end
-local opener, scout, guardian, boss, veteran = neutral(1), neutral(5), neutral(10), neutral(15), neutral(20)
+local opener, scout, guardian, veteran, boss = neutral(1), neutral(5), neutral(10), neutral(15), neutral(20)
 assert(opener.name=='og_melee' and scout.name=='og_ranged','round 5 should field a ranged opponent instead of the round 1 brawler')
 assert(opener.model~=scout.model and scout.model~=guardian.model and guardian.model~=boss.model and opener.model~=boss.model,'PvE milestones should have distinct looks')
 for _,unit in ipairs({opener,scout,guardian,boss}) do
     assert(unit.model==unit.originalModel and precached[unit.model],'neutral model must be precached and set as the original model')
 end
-assert(veteran.model==boss.model and veteran.max>boss.max and veteran.attack>boss.attack,'later boss rounds should scale health and damage')
-assert(neutral(6).model==scout.model and neutral(6,64).model==scout.model,'off-round neutrals should be deterministic regardless of duel ID')
-assert(neutral(7).model==guardian.model,'off-round encounters should rotate')
+assert(veteran.model==opener.model and veteran.max>opener.max and veteran.attack>opener.attack,'round 15 brawler scales with round')
+assert(neutral(20,64).model==boss.model,'boss is independent of duel ID')
 
 local scout, challenger = neutral(5)
 challenger.pos = Vector(scout.pos.x-150,scout.pos.y,scout.pos.z)
@@ -301,7 +311,7 @@ probe:step(4.25,false,noop)
 assert(guardian.armor==2,'guardian shell should only trigger once per duel')
 
 local function closeBoss()
-    local boss, challenger = neutral(15)
+    local boss, challenger = neutral(20)
     challenger.pos = Vector(boss.pos.x-200,boss.pos.y,boss.pos.z)
     return boss, challenger
 end
@@ -346,5 +356,36 @@ assert(removed==spawned,'neutral rounds leaked units after arena cleanup')
 
 assert(not probe:begin({{id=1,a=0,done=false},{id=2,a=1,b=2,done=false}},function(_,id) return empty[id] end,5),'missing PvP seat must not silently become a PvE opponent')
 assert(removed==spawned,'a failed spawn must clean up encounters already created')
+-- 验证无战斗回合使用新的准备期限
+Mode.Activate();now=now+1;think();now=now+25;think()
+local m=GameRules.Addon.match
+local client=m:player(4)
+local function submit(kind,key)
+    now=now+0.25
+    listeners.og_command(171,{kind=kind,key=key,rev=private[7].rev,seq=private[7].seq+1})
+    assert(results[7].code=='ok',kind..' '..results[7].code)
+end
+for _,kind in ipairs({'gear','artifact'}) do
+    m:offerReward(client,kind)
+    now=now+1;listeners.og_sync(171,{})
+    local q=private[7].choice
+    assert(q.kind==kind and #q.options==3 and not tables.state.players[5].choice)
+    submit(kind,q.options[2])
+    assert(not private[7].choice and private[7][kind=='gear' and 'gear' or 'artifacts'][1]==q.options[2])
+end
+client.choice={kind='talent',round=m.round,options={}}
+for i,talent in ipairs(tables['profile_'..client.hero].talents) do client.choice.options[i]=talent.id end
+now=now+1;listeners.og_sync(171,{})
+assert(#private[7].choice.options==2)
+submit('talent',private[7].choice.options[1]);assert(private[7].talents[1] and not private[7].choice)
+m.round=16
+submit('craft','crit_shield');assert(private[7].custom.op=='shield')
+now=tables.state.ends;think()
+assert(tables.state.phase=='prepare' and tables.state.round==17 and tables.state.ends>now and private[7].round==17)
+assert(#m.duels==0 and private[7].custom.trigger=='crit')
+submit('craft','dodge_poison');assert(private[7].custom.op=='poison')
+m.winner=4
+for _,seat in ipairs(m:seats()) do GameRules.Addon:camera(seat,false) end
+assert(removed==spawned,'forge fixture leaked previews')
 markers=false;Mode.Activate();assert(think() and tables.state.phase=='blocked');assert(not think())
 print(string.format('PASS: VScript adapter in test harness: sender provenance, buy/replay, reconnect, complete match, PvE lineup/AI, %d/%d spawned/removed, peak=%d, missing-map guard',spawned,removed,peak))

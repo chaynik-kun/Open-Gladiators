@@ -44,7 +44,8 @@ for _,school in ipairs(catalog.schools) do
     local pool = new(Pool)
     local solo = new(Shop,pool,0,431,{school})
     local progress, build, distinct = 0, {}, 0
-    for step=1,40 do
+    for step=1,600 do
+        if progress==40 then break end
         solo:roll({[school]=progress},step)
         local choice
         for slot,id in ipairs(solo.offers) do
@@ -52,16 +53,18 @@ for _,school in ipairs(catalog.schools) do
                 local entry = catalog:card(id)
                 assert(#entry.tags==1 and entry.school==school)
                 assert((build[id] or 0)<entry.maxLevel)
-                if build[id] or distinct<catalog.rules.buildLimit then choice=slot end
+                if build[id] or (distinct<catalog.rules.buildLimit and entry.maxLevel>=8) then choice=slot end
             end
         end
-        assert(choice,school)
+        if choice then
         local id = solo.offers[choice]
         assert(solo:buy(choice))
         if not build[id] then distinct=distinct+1 end
         build[id]=(build[id] or 0)+1
         progress=progress+1
+        end
     end
+    assert(progress==40,school)
     solo:eliminate()
     for id in pairs(build) do assert(pool:owned(id)==0) end
     assert(pool:invariant())

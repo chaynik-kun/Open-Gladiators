@@ -1,4 +1,4 @@
-export type EffectKind = 'damage' | 'heal' | 'shield';
+export type EffectKind = 'damage' | 'heal' | 'shield' | 'status';
 export type RefreshMode = 'stack' | 'refresh' | 'replace';
 
 export interface InstantEffect {
@@ -24,6 +24,10 @@ export interface EffectEvent {
 
 export interface EffectDefinition {
     kind: EffectKind;
+    sourceId?: string;
+    category?: 'item' | 'ability' | 'proc';
+    harmful?: boolean;
+    clear?: () => void;
     amount: number;
     duration?: number;
     period?: number;
@@ -46,6 +50,7 @@ export interface EffectInstance {
     expires?: number;
     nextTick?: number;
     remaining?: number;
+    order: number;
     removed: boolean;
 }
 
@@ -69,6 +74,7 @@ export class EffectsRuntime {
     private chainLimit: number;
     private depth = -1;
     private nodes = 0;
+    private sequence = 0;
 
     constructor(options?: { chainLimit?: number }) {
         this.chainLimit = options && options.chainLimit !== undefined ? options.chainLimit : 8;
@@ -107,7 +113,7 @@ export class EffectsRuntime {
             }
         }
         const instance: EffectInstance = {
-            id, definition, source, target, amount: definition.amount,
+            id, definition, source, target, order: ++this.sequence, amount: definition.amount,
             remaining: definition.ticks, stacks: definition.refresh === 'stack' ? 1 : definition.stacks ?? 1, applied: this.now, removed: false
         };
         if (definition.duration !== undefined) instance.expires = this.now + definition.duration;
@@ -134,8 +140,14 @@ export class EffectsRuntime {
         }
     }
 
+    cleanse(target: any, harmful: boolean): void {
+        for (const effect of this.active.slice()) {
+            if (effect.definition.harmful === harmful && effect.target === target) this.remove(effect);
+        }
+    }
+
     ids(target: any): string[] {
-        return this.active.filter(e => entityId(e.target) === entityId(target)).map(e => e.id);
+        return this.active.filter(e => entityId(e.target) === entityId(target)).map(e => e.definition.sourceId ?? e.id);
     }
 
     absorb(target: any, amount: number): number {
@@ -156,7 +168,7 @@ export class EffectsRuntime {
     emit(kind: string, source: any, target: any, amount: number, parent?: EffectEvent, instant?: InstantEffect): EffectEvent | undefined {
         const chain = Math.max(this.depth, parent?.chain ?? -1) + 1;
         if (chain > this.chainLimit) return;
-        const event: EffectEvent = { kind, amount, source, target, time: this.now, chain, instant, id: instant?.id ?? parent?.effect?.id, effect: parent ? parent.effect : undefined };
+        const event: EffectEvent = { kind, amount, source, target, time: this.now, chain, instant, id: instant?.id ?? parent?.effect?.definition.sourceId ?? parent?.effect?.id, effect: parent ? parent.effect : undefined };
         this.dispatch(kind, event);
         return event;
     }
@@ -219,9 +231,13 @@ export class EffectsRuntime {
     private removeActive(effect: EffectInstance): void {
         const index = this.active.indexOf(effect);
         if (index >= 0) this.active.splice(index, 1);
+        effect.definition.clear?.();
     }
 
     private sortActive(): void {
-        this.active.sort((a, b) => (b.definition.priority || 0) - (a.definition.priority || 0));
+        this.active.sort((a, b) => {
+            const priority = (b.definition.priority ?? 0) - (a.definition.priority ?? 0);
+            return priority === 0 ? a.order - b.order : priority;
+        });
     }
 }

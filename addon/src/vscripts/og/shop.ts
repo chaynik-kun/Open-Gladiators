@@ -33,11 +33,11 @@ export class Shop {
         const chances: number[][] = [[], [], []];
         for (const c of cards) {
             const free = this.pool.free(c.id);
-            if (free === 0 || (this.owned[c.id] ?? 0) >= c.maxLevel ||
+            if (!c.availability.shop || free === 0 || (this.owned[c.id] ?? 0) >= c.maxLevel ||
                 !c.tags.every(tag => this.active.includes(tag)) ||
                 !c.tags.some(tag => this.rarityUnlocked(c.rarity, levels[tag] ?? 0))) continue;
             groups[c.rarity - 1].push(c);
-            chances[c.rarity - 1].push(c.weight * free * (affinity !== undefined && c.tags.includes(affinity) ? shopWeights.affinity : 1));
+            chances[c.rarity - 1].push(c.weight * free * (this.owned[c.id] !== undefined ? 6 : 1) * (affinity !== undefined && c.tags.includes(affinity) ? shopWeights.affinity : 1));
         }
         for (let i = 0; i < this.offers.length; i++) {
             const group = this.pick(groups.map((g,j) => g.length > 0 ? weights[j] : 0));

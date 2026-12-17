@@ -1,5 +1,7 @@
 # Roadmap к Open Gladiators 1.0
 
+Текущий цикл разработки — [Phase 5 Offline](reports/PHASE5_OFFLINE.md): интеграция контента после тега `phase-4-offline-validated`. Таблица ниже описывает исходные этапы релизного плана, не статусы нативной приёмки. Незакрытые движковые проверки перечислены в [backlog](reports/NATIVE_VALIDATION_BACKLOG.md).
+
 ## Фаза 1 — проверка на арене пройдена
 
 Матч в Source 2 завершён на 18-м раунде. Результаты и ограничения собраны в reports/PHASE_1_FINAL_REPORT.md. Фаза 2 требует отдельного задания.
