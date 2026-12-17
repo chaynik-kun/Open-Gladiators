@@ -3,6 +3,18 @@ let ogPrivate: OgPrivate | undefined;
 let ogCatalogue: OgCatalogue | undefined;
 let ogHistory: OgHistory | undefined;
 let ogSequence = 0;
+let ogPending: OgCommand | undefined;
+let ogSyncing=false;
+let ogError='';
+let ogShopSignature='';
+function ogSync(): void {
+    if (ogSyncing) return;
+    ogSyncing=true;
+    GameEvents.SendCustomGameEventToServer('og_sync',{});
+    $.Schedule(2,()=>{
+        if (ogSyncing) { ogSyncing=false; ogSync(); }
+    });
+}
 let ogShowHistory = false;
 let ogFilter = 'all';
 let ogCameraDistance = 0;
@@ -28,13 +40,17 @@ function ogButton(parent: Panel,text: string,action: () => void,style?: string):
     button.SetPanelEvent('onactivate',action);
     return button;
 }
-function ogSend(kind: string,key?: string,slot?: number): void {
-    if (!ogPrivate) return;
-    const payload: {kind:string;seq:number;key?:string;slot?:number;rev?:number} = {kind,seq:++ogSequence};
+function ogSend(kind: OgKind,key?: string,slot?: number): void {
+    if (!ogPrivate || ogPending || ogSyncing) return;
+    const payload: OgCommand = {kind,seq:++ogSequence};
     if (key !== undefined) payload.key = key;
     if (slot !== undefined) payload.slot = slot;
     if (kind !== 'pick' && kind !== 'altar') payload.rev = ogPrivate.rev;
+    ogPending=payload;
+    ogError='';
+    ogLabel('#OgStatus',ogText('pending'));
     GameEvents.SendCustomGameEventToServer('og_command',payload);
+    $.Schedule(2,()=>{ if (ogPending === payload) ogSync(); });
 }
 function ogChoice(parent: Panel,g: OgGladiator): void {
     const name=ogText(g.id);
@@ -75,6 +91,11 @@ function ogCard(parent: Panel,c: OgCard,slot: number,level: number): void {
     ogChild(card,c.effect === 'native' ? ogText(c.key+'_effect') : `${ogText(c.effect)} ${c.value}` + (c.cooldown ? ` · ${c.mana} MP · ${c.cooldown}s` : ''),'OgCardDetail');
     ogChild(card,`${ogText('level')} ${level}/${c.maxLevel}`,'OgCardMeta');
     ogChild(card,`${c.price} ${ogText('gold')}`,'OgPrice');
+    card.SetPanelEvent('onmouseover',()=>{
+        const detail=c.effect==='native' ? ogText(c.key+'_effect') : `${ogText(c.effect)} ${c.value} · ${ogText('range')} ${c.range} · ${c.mana} MP · ${c.cooldown}s`;
+        ogLabel('#OgTooltip',`${ogCardName(c)} · ${tags} · ${detail} · ${ogText('level')} ${level} → ${Math.min(level+1,c.maxLevel)}`);
+    });
+    card.SetPanelEvent('onmouseout',()=>ogLabel('#OgTooltip',''));
     card.SetPanelEvent('onactivate',()=>ogSend('buy',undefined,slot));
 }
 function ogRender(): void {
@@ -101,26 +122,44 @@ function ogRender(): void {
     const history=$('#OgHistory');
     const schools=$('#OgSchools');
     const portrait=$('#OgPortrait');
-    [offers,actions,build,list,history,schools,portrait].forEach(node=>node.RemoveAndDeleteChildren());
+    [build,list,history,schools,portrait].forEach(node=>node.RemoveAndDeleteChildren());
     if (self?.hero) ogPortrait(portrait,self.hero,'OgSelfPortrait');
     const players = state?.players ?? {};
     const seat = self ? players[self.id+1] : undefined;
-    ogLabel('#OgPrompt',phase === 'selection' ? ogText(self?.hero ? 'picked_prompt' : 'pick_prompt') :
+    const foe=seat?.opponent ?? -2;
+    ogLabel('#OgPrompt',phase==='battle' && foe>=-1 ? `${ogText('opponent')} · ${ogName(foe)}` : phase === 'selection' ? ogText(self?.hero ? 'picked_prompt' : 'pick_prompt') :
         phase === 'prepare' && seat && seat.hp > 0 ? ogText('shop_prompt') + (self?.locked ? ` · ${ogText('locked')}` : '') : '');
-    ogLabel('#OgStatus',phase === 'finished' ? `${ogText('winner')}: ${ogName(state?.winner ?? -1)}` : seat && seat.hp <= 0 ? ogText('eliminated') : self && self.accepted === 0 ? ogText('rejected') : '');
-    if (phase === 'selection' && self && ogCatalogue) {
-        Object.keys(ogCatalogue.heroes).forEach(i=>ogChoice(offers,ogCatalogue!.heroes[Number(i)]));
+    if (phase!=='battle') ogLabel('#OgFight','');
+    ogLabel('#OgStatus',phase === 'finished' ? `${ogText('winner')}: ${ogName(state?.winner ?? -1)} · ${ogText('place')} ${seat?.rank ?? '—'}` : seat && seat.hp <= 0 ? ogText('eliminated') : ogPending ? ogText('pending') : ogError);
+    const ledger=$('#OgLedger');
+    ledger.RemoveAndDeleteChildren();
+    if (self && (phase==='finished' || ogShowHistory)) {
+        ogChild(ledger,ogText('ledger'),'OgHeading');
+        Object.keys(self.ledger ?? {}).reverse().forEach(i=>{
+            const entry=self.ledger[Number(i)];
+            ogChild(ledger,`${entry.round} · ${ogText(entry.source)} ${entry.delta>0?'+':''}${entry.delta}`);
+        });
     }
-    if (phase === 'prepare' && self && seat && seat.hp > 0) {
-        for (const [id,label] of [['all','all'],['skill','skills'],['item','items'],['artifact','artifacts']]) {
-            ogButton(actions,ogText(label),()=>{ogFilter=id;ogRender();});
+    const signature=JSON.stringify([phase,seat && seat.hp>0,ogFilter,self?.hero,self?.offers,self?.build,self?.locked,self?.reroll,ogCatalogue]);
+    if (signature!==ogShopSignature) {
+        ogShopSignature=signature;
+        offers.RemoveAndDeleteChildren();
+        actions.RemoveAndDeleteChildren();
+        ogLabel('#OgTooltip','');
+        if (phase === 'selection' && self && ogCatalogue) {
+            Object.keys(ogCatalogue.heroes).forEach(i=>ogChoice(offers,ogCatalogue!.heroes[Number(i)]));
         }
-        const toggle=self.locked ? 'unlock' : 'lock';
-        ogButton(actions,ogText(toggle),()=>ogSend(toggle));
-        if (!self.locked) ogButton(actions,`${ogText('reroll')} · ${self.reroll}`,()=>ogSend('reroll'));
-        for (let slot=1;slot<=self.slots;slot++) {
-            const c=self.offers?.[slot];
-            if (c && (ogFilter === 'all' || c.kind === ogFilter)) ogCard(offers,c,slot,self.build?.[c.key] ?? 0);
+        if (phase === 'prepare' && self && seat && seat.hp > 0) {
+            for (const [id,label] of [['all','all'],['skill','skills'],['item','items'],['artifact','artifacts']]) {
+                ogButton(actions,ogText(label),()=>{ogFilter=id;ogRender();});
+            }
+            const toggle=self.locked ? 'unlock' : 'lock';
+            ogButton(actions,ogText(toggle),()=>ogSend(toggle));
+            if (!self.locked) ogButton(actions,`${ogText('reroll')} · ${self.reroll}`,()=>ogSend('reroll'));
+            for (let slot=1;slot<=self.slots;slot++) {
+                const c=self.offers?.[slot];
+                if (c && (ogFilter === 'all' || c.kind === ogFilter)) ogCard(offers,c,slot,self.build?.[c.key] ?? 0);
+            }
         }
     }
     for (const school of ogSchools) {
@@ -150,7 +189,7 @@ function ogRender(): void {
         if (phase === 'prepare' && seat && seat.hp > 0) ogButton(build,`${label}  /  ${ogText('sell')} ${c ? c.sell : ''}`,()=>ogSend('sell',key));
         else ogChild(build,label);
     });
-    Object.keys(players).forEach(i=>{
+    Object.keys(players).sort((a,b)=>players[Number(a)].rank-players[Number(b)].rank).forEach(i=>{
         const p=players[Number(i)];
         const name = p.hero ? ogText(p.hero) : `#${p.id+1}`;
         const row=$.CreatePanel('Panel',list,'');
@@ -163,8 +202,9 @@ function ogRender(): void {
         else ogChild(avatar,`${p.id+1}`,'OgSeat');
         const info=$.CreatePanel('Panel',row,'');
         info.AddClass('OgPlayerInfo');
-        ogChild(info,name,'OgPlayerName');
-        const status=p.hp <= 0 ? ogText('eliminated') : p.bot === 1 ? ogText('bot') : p.connected === 0 ? ogText('offline') : '';
+        ogChild(info,`${p.rank}. ${name}`,'OgPlayerName');
+        if (p.id===foe) row.AddClass('OgOpponent');
+        const status=p.hp <= 0 ? ogText('eliminated') : p.bot === 1 ? ogText(p.strategy || 'bot') : p.connected === 0 ? ogText('offline') : '';
         ogChild(info,`${p.wins}–${p.losses}${status ? ` · ${status}` : ''}`,'OgPlayerMeta');
         ogChild(row,`${p.hp}`,'OgHealth');
     });
@@ -197,20 +237,49 @@ ogHistory = initialHistory ?? undefined;
 CustomNetTables.SubscribeNetTableListener('og_match',(_,key,value)=>{
     const previous = key === 'state' ? ogState : key === 'catalogue' ? ogCatalogue : ogHistory;
     if (JSON.stringify(value) === JSON.stringify(previous)) return;
-    if (key === 'state') ogState=value as OgPublic;
+    if (key === 'state') {
+        const next=value as OgPublic;
+        if (next.phase!==ogState?.phase) ogError='';
+        ogState=next;
+    }
     else if (key === 'catalogue') ogCatalogue=value as OgCatalogue;
     else if (key === 'history') ogHistory=value as OgHistory;
     else return;
     ogRender();
 });
-GameEvents.Subscribe('og_private',data=>{
-    const next = data as OgPrivate;
-    const unchanged = JSON.stringify(next) === JSON.stringify(ogPrivate);
+function ogConfirm(next:OgPrivate,full:boolean): void {
+    if (ogPrivate && next.version<=ogPrivate.version) return;
     ogPrivate=next;
-    ogSequence=Math.max(ogSequence,data.seq);
-    if (!unchanged) ogRender();
+    ogSequence=Math.max(ogSequence,next.seq);
+    if (full && ogSyncing || ogPending && next.seq>=ogPending.seq) ogPending=undefined;
+    if (full) ogSyncing=false;
+    ogRender();
+}
+GameEvents.Subscribe('og_private',data=>ogConfirm(data as OgPrivate,true));
+GameEvents.Subscribe('og_delta',data=>{
+    const {version,base,seq,rev,changes}=data as OgDelta;
+    if (ogPrivate && version<=ogPrivate.version) return;
+    if (!ogPrivate || base!==ogPrivate.version || version!==base+1) { ogSync(); return; }
+    ogConfirm({...ogPrivate,...changes,version,seq,rev},false);
 });
-GameEvents.SendCustomGameEventToServer('og_sync',{});
+GameEvents.Subscribe('og_result',data=>{
+    if (!ogPending || data.kind!==ogPending.kind || data.requestSeq!==ogPending.seq) return;
+    if (data.code==='ok') return;
+    ogPending=undefined;
+    ogError=ogText('error_'+data.code);
+    if (data.seq!==ogPrivate?.seq || data.rev!==ogPrivate?.rev) ogSync();
+    ogRender();
+});
+GameEvents.Subscribe('og_live',data=>{
+    if (ogState?.phase!=='battle' || ogState.round!==data.round) return;
+    const fighters=(data as OgLive).fighters ?? {};
+    ogLabel('#OgFight',Object.keys(fighters).map(key=>{
+        const f=fighters[Number(key)];
+        const effects=Object.keys(f.effects ?? {}).map(i=>ogText(f.effects[Number(i)])).join(', ');
+        return `${ogName(Number(key)-1)} · ${f.hp}/${f.maxHp} HP · ${ogText('shield')} ${f.shield} · ${ogText('dealt')} ${Math.round(f.damage)} · ${ogText('taken')} ${Math.round(f.taken)} · ${ogText('healing')} ${Math.round(f.healing)} · ${ogText('absorbed')} ${Math.round(f.absorbed)} · ${ogText('procs')} ${f.procs} ${effects}`;
+    }).join('\n'));
+});
+ogSync();
 for (const part of [DotaDefaultUIElement_t.DOTA_DEFAULT_UI_TOP_BAR,
     DotaDefaultUIElement_t.DOTA_DEFAULT_UI_ACTION_PANEL,
     DotaDefaultUIElement_t.DOTA_DEFAULT_UI_ACTION_MINIMAP,

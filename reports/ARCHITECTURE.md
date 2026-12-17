@@ -1,3 +1,7 @@
+# Phase 4 offline
+
+Текущие контракты описаны в [жизненном цикле](MATCH_LIFECYCLE.md), [магазине](SHOP_ARCHITECTURE.md), [ботах](BOT_ARCHITECTURE.md), [сети](NETWORK_PROTOCOL.md), [эффектах](EFFECT_SYSTEM.md) и [симуляторе](SIMULATION_FRAMEWORK.md). Ниже сохранено историческое описание.
+
 # Архитектура независимой кастомки
 
 ## Реализовано

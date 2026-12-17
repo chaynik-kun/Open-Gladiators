@@ -1,4 +1,4 @@
-import { School, schools } from './catalog';
+import { School, schools, rules } from './catalog';
 
 export interface ProgressionState {
     gladiatorLevel: number;
@@ -7,7 +7,7 @@ export interface ProgressionState {
     next: Record<School, number | undefined>;
 }
 
-const thresholds = [4, 10, 20, 40];
+const thresholds = rules.thresholds;
 
 export class Progression {
     public calculate(levels: Record<School, number>): ProgressionState {
@@ -20,8 +20,8 @@ export class Progression {
             for (const threshold of thresholds) if (level >= threshold) {
                 gladiatorLevel++;
                 bonuses[school] += 1;
-                if (threshold >= 10) rarities[school] = 2;
-                if (threshold >= 20) rarities[school] = 3;
+                if (threshold >= thresholds[1]) rarities[school] = 2;
+                if (threshold >= thresholds[2]) rarities[school] = 3;
             }
             next[school] = thresholds.find(threshold => threshold > level);
         }

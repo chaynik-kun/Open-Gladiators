@@ -1,10 +1,11 @@
+import { BotPolicy, decide, BotOffer, BotOwnedCard } from './bot_policy';
 import { card, cards, hero, heroes, rules, School, schools } from './catalog';
 import { Pool } from './card_pool';
 import { Economy } from './economy';
 import { Progression, ProgressionState } from './progression';
 import { Shop } from './shop';
 
-export type Phase = 'lobby' | 'selection' | 'prepare' | 'battle' | 'finished';
+export type Phase = 'lobby' | 'selection' | 'prepare' | 'pairing' | 'battle' | 'settlement' | 'finished';
 export interface Request { kind: string; seq: number; key?: string; slot?: number; rev?: number }
 export interface Seat {
     readonly id: number;
@@ -12,31 +13,43 @@ export interface Seat {
     connected: boolean;
     hero: string;
     hp: number;
-    gold: number;
+    strategy: BotPolicy;
     wins: number;
     losses: number;
     rev: number;
     seq: number;
-    shopSeed: number;
+    calculator: Progression;
     previous?: number;
     altar?: School;
     offers: string[];
     build: Record<string, number | undefined>;
     shop: Shop;
     economy: Economy;
-    progression: ProgressionState & { levels: Record<string, number>; state?: ProgressionState };
+    progression: ProgressionState & { levels: Record<School, number> };
 }
 export interface Duel { readonly id: number; readonly a: number; readonly b?: number; done: boolean; victor?: number }
 export interface Result { readonly round: number; readonly a: number; readonly b?: number; readonly victor?: number }
 
-const MAX_ROUND = 24;
-const MAX_BUILD = 6;
+const edges: Record<Phase,Phase[]> = {
+    lobby:['selection'], selection:['prepare'], prepare:['pairing'], pairing:['battle'],
+    battle:['settlement'], settlement:['prepare','finished'], finished:[],
+};
+const config = {maxRound:24, startingHp:40, pveEvery:5, neutralLoss:3, baseLoss:6, lossStep:3,
+    maxMoves:8, saveAboveHp:12, saveFraction:0.5};
+const policies: BotPolicy[] = ['aggressive','economic','balanced','mono-school','hybrid'];
+
 const MOD = 2147483647;
 function roll(seed: number): number { return (seed * 48271) % MOD; }
 function position(n: number, max: number): boolean { return n >= 0 && n < max && Math.floor(n) === n; }
 
 export class Match {
     public phase: Phase = 'lobby';
+    readonly transitions: Phase[] = ['lobby'];
+    private enter(next: Phase): void {
+        if (!edges[this.phase].includes(next)) throw new Error(`Illegal transition ${this.phase} -> ${next}`);
+        this.phase = next;
+        this.transitions.push(next);
+    }
     public round = 0;
     public winner?: number;
     public duels: Duel[] = [];
@@ -45,13 +58,16 @@ export class Match {
     private readonly players: Seat[] = [];
     private serial = 0;
     private readonly pool = new Pool();
-    private readonly progression = new Progression();
+    readonly initialSeed: number;
     private seed: number;
 
     constructor(seed: number, private readonly size: number) {
         if (!position(size, 9) || size < 2) throw new Error('size must be 2..8');
         this.seed = Math.floor(Math.abs(seed)) % (MOD - 1) + 1;
-        this.active = schools.slice(0, rules.activeCount);
+        this.initialSeed = this.seed;
+        this.active = schools.slice();
+        if (rules.activeCount < 1 || rules.activeCount > schools.length) throw new Error('activeCount');
+        while (this.active.length > rules.activeCount) this.active.splice(this.random()%this.active.length,1);
     }
 
     public seats(): Seat[] { return this.players.slice(); }
@@ -60,8 +76,9 @@ export class Match {
     private insert(id: number, bot: boolean): void {
         const levels = {ember:0,tide:0,storm:0,stone:0};
         const shop = new Shop(this.pool,id,this.seed,this.active);
-        const economy = new Economy(rules.start,rules.income,rules.rate,rules.cap);
-        this.players.push({id,bot,connected:!bot,hero:'',hp:40,gold:rules.start,wins:0,losses:0,rev:0,seq:0,shopSeed:this.random(),offers:shop.offers,build:{},shop,economy,progression:{...this.progression.calculate(levels),levels,state:this.progression.calculate(levels)}});
+        const economy = new Economy(rules.start,rules.income,rules.rate,rules.cap,id);
+        const calculator = new Progression();
+        this.players.push({id,bot,connected:!bot,hero:'',hp:config.startingHp,strategy:policies[(this.initialSeed+id)%policies.length],wins:0,losses:0,rev:0,seq:0,calculator,offers:shop.offers,build:shop.owned,shop,economy,progression:{...calculator.calculate(levels),levels}});
     }
     public addHuman(id: number): boolean {
         if (this.phase !== 'lobby' || !position(id, this.size) || this.player(id)) return false;
@@ -76,11 +93,11 @@ export class Match {
         if (this.phase !== 'lobby') return false;
         for (let id=0; id<this.size; id++) if (!this.player(id)) this.insert(id, true);
         this.players.sort((a,b) => a.id-b.id);
-        this.phase = 'selection'; return true;
+        this.enter('selection'); return true;
     }
 
     private shop(p: Seat): void {
-        p.shop.roll(p.progression.levels, this.round, p.altar);
+        p.shop.roll(p.progression.levels, this.round, p.altar ?? hero(p.hero)?.school);
         p.rev++;
     }
 
@@ -97,9 +114,8 @@ export class Match {
             p.hero = r.key; return true;
         }
         if (this.phase !== 'prepare') return false;
-        if (r.kind === 'reroll' && r.rev === p.rev && p.economy.balance() >= rules.reroll) {
-            if (!p.economy.spend('reroll', r.seq, rules.reroll, this.round)) return false;
-            p.gold = p.economy.balance();
+        if (r.kind === 'reroll' && !p.shop.locked && r.rev === p.rev && p.economy.balance() >= rules.reroll) {
+            if (!p.economy.spend('reroll', p.rev, rules.reroll, this.round)) return false;
             this.shop(p); return true;
         }
         if (r.kind === 'lock' && r.rev === p.rev) { const ok = p.shop.lock(); if (ok) p.rev++; return ok; }
@@ -110,17 +126,17 @@ export class Match {
             if (!c || p.economy.balance() < c.price || !c.tags.every(tag => this.active.includes(tag)) || !c.tags.some(tag => p.shop.rarityUnlocked(c.rarity, p.progression.levels[tag] ?? 0))) return false;
             const count = p.build[c.id] ?? 0;
             if (count >= c.maxLevel || (count === 0 && Object.keys(p.build).length >= rules.buildLimit)) return false;
-            if (!p.economy.spend('card_buy', r.seq, c.price, this.round) || !p.shop.buy(r.slot)) return false;
-            p.gold = p.economy.balance(); p.build[c.id] = count + 1; this.recalculate(p); p.rev++;
+            if (!p.economy.trade('card_buy',p.rev,-c.price,this.round,()=>p.shop.buy(r.slot!),c.id)) return false;
+            this.recalculate(p); p.rev++;
             return true;
         }
         if (r.kind === 'sell' && r.key && r.rev === p.rev) {
             const c = card(r.key), count = c && p.build[c.id];
-            if (!c || !count || !p.shop.sell(c.id) || !p.economy.credit('card_sell', r.seq, Math.floor(c.price * rules.sellRatio), this.round)) return false;
-            p.gold = p.economy.balance(); if (count === 1) delete p.build[c.id]; else p.build[c.id] = count - 1; this.recalculate(p); p.rev++; return true;
+            if (!c || !count || !p.economy.trade('card_sell',p.rev,Math.floor(c.price*rules.sellRatio),this.round,()=>p.shop.sell(c.id),c.id)) return false;
+            this.recalculate(p); p.rev++; return true;
         }
         if (r.kind === 'altar' && p.altar === undefined) {
-            const school = schools.find(s => s === r.key);
+            const school = this.active.find(s => s === r.key);
             if (school) { p.altar = school; return true; }
         }
         return false;
@@ -134,34 +150,52 @@ export class Match {
             if (!c) continue;
             for (const tag of c.tags) levels[tag] += count;
         }
-        p.progression = {...this.progression.calculate(levels),levels,state:this.progression.calculate(levels)};
+        p.progression = {...p.calculator.calculate(levels),levels};
     }
 
     private prepare(): void {
         this.round++;
-        this.phase = 'prepare';
+        this.enter('prepare');
         for (const p of this.players) if (p.hp > 0) {
             p.altar = undefined;
             this.shop(p);
         }
     }
 
+    public standings(): Seat[] {
+        return this.seats().sort((a,b)=>a.hp !== b.hp ? b.hp-a.hp : a.wins !== b.wins ? b.wins-a.wins : a.id-b.id);
+    }
+
     private botTurn(p: Seat): void {
-        const policy = p.id % 3;
-        const school = hero(p.hero)?.school;
-        this.apply(p, {kind:'altar',seq:0,key:school});
-        for (let move=0; move<5; move++) {
-            let best = -1;
-            let score = -1;
-            p.offers.forEach((id, i) => {
-                const c = card(id);
-                if (!c || c.price > p.gold || (p.build[id] ?? 0) >= 3 || (!p.build[id] && Object.keys(p.build).length >= MAX_BUILD)) return;
-                const rating = policy === 0 ? 8-c.price : c.rarity + (c.school === school ? policy*3 : 0) + (p.build[id] ?? 0)*policy*2;
-                if (rating > score) { best = i; score = rating; }
-            });
-            if (best >= 0) this.apply(p,{kind:'buy',seq:0,slot:best+1,rev:p.rev});
-            else if (policy !== 0 && move < 2 && p.gold >= 5) this.apply(p,{kind:'reroll',seq:0,rev:p.rev});
-            else break;
+        const preferred = hero(p.hero)!.school;
+        const activeSchool = p.altar ?? (this.active.includes(preferred) ? preferred : this.active[p.id%this.active.length]);
+        const act = (kind:string,slot?:number,key?:string)=>this.apply(p,{kind,slot,key,seq:0,rev:p.rev});
+        if (p.altar === undefined) act('altar',undefined,activeSchool);
+        if (p.shop.locked) act('unlock');
+        let sold = false;
+        for (let step=0;step<config.maxMoves;step++) {
+            const offers: BotOffer[] = [], owned: BotOwnedCard[] = [];
+            for (const c of cards) {
+                const count = p.build[c.id] ?? 0;
+                if (count > 0) owned.push({id:c.id,card:c,count});
+                const slot=p.offers.indexOf(c.id)+1;
+                if (slot > 0 && count < c.maxLevel && c.tags.some(t=>p.progression.rarities[t]>=c.rarity)) offers.push({slot,card:c});
+            }
+            const full=owned.length>=rules.buildLimit;
+            const gold=p.economy.balance();
+            const reserve=p.strategy==='economic' && this.round>1 && p.hp>config.saveAboveHp ? Math.min(rules.cap,(this.round-1)*rules.income*config.saveFraction) : 0;
+            const view={gold:Math.max(0,gold-reserve),round:this.round,locked:p.shop.locked,activeSchool,owned,
+                offers:offers.filter(x=>!full || p.build[x.card.id]!==undefined)};
+            const buy=decide(p.strategy,view,'buy');
+            if (buy?.kind==='buy' && act('buy',buy.slot)) continue;
+            const upgrade=offers.find(x=>x.card.rarity>1 && x.card.tags.includes(activeSchool));
+            if (upgrade && full && !sold && gold>=upgrade.card.price && !p.build[upgrade.card.id]) {
+                const sale=decide(p.strategy,{...view,owned:owned.filter(x=>x.count===1 && !x.card.tags.includes(activeSchool))},'sell');
+                if (sale?.kind==='sell' && act('sell',undefined,sale.id)) { sold=true; continue; }
+            }
+            if (view.offers.some(x=>x.card.tags.includes(activeSchool)) && decide(p.strategy,view,'lock')) act('lock');
+            else if (view.gold>=rules.reroll+rules.income*config.saveFraction && decide(p.strategy,view,'reroll') && act('reroll')) continue;
+            return;
         }
     }
 
@@ -169,8 +203,8 @@ export class Match {
         const remaining = this.players.filter(p => p.hp > 0);
         this.duels = [];
         for (const p of remaining) if (p.bot || !p.connected) this.botTurn(p);
-        this.phase = 'battle';
-        const pve = this.round === 1 || this.round % 5 === 0;
+        this.enter('pairing');
+        const pve = this.round === 1 || this.round % config.pveEvery === 0;
         while (remaining.length > 0) {
             const a = remaining.shift()!;
             let b: Seat | undefined;
@@ -181,6 +215,7 @@ export class Match {
             }
             this.duels.push({id:++this.serial,a:a.id,b:b?.id,done:false});
         }
+        this.enter('battle');
     }
 
     public resolve(id: number, victor?: number): boolean {
@@ -202,21 +237,24 @@ export class Match {
                 if (won) p.wins++;
                 else {
                     p.losses++;
-                    p.hp = Math.max(0, p.hp - (duel.b === undefined ? 3 : 6 + Math.floor(this.round/3)));
+                    p.hp = Math.max(0, p.hp - (duel.b === undefined ? config.neutralLoss : config.baseLoss + Math.floor(this.round/config.lossStep)));
                 }
-                p.economy.credit(won ? 'battle_win' : 'round_income', this.round * 100 + p.id, won ? rules.win : rules.income, this.round);
-                p.gold = p.economy.balance();
+                p.economy.settle(this.round,won ? rules.win : 0);
+                if (p.hp === 0) {
+                    p.build = {...p.build};
+                    p.shop.eliminate();
+                    p.rev++;
+                }
             }
         }
-        for (const p of this.players) {
-            p.economy.bankInterest(this.round);
-            p.gold = p.economy.balance();
-        }
         const living = this.players.filter(p => p.hp > 0);
-        if (living.length <= 1 || this.round >= MAX_ROUND) {
-            const order = (living.length === 0 ? this.players.slice() : living).sort((a,b) => a.hp !== b.hp ? b.hp-a.hp : a.wins !== b.wins ? b.wins-a.wins : a.id-b.id);
-            this.winner = order[0].id;
-            this.phase = 'finished';
+        if (living.length <= 1 || this.round >= config.maxRound) {
+            this.winner = this.standings()[0].id;
+            for (const p of living) {
+                p.build = {...p.build};
+                p.shop.eliminate();
+            }
+            this.enter('finished');
         } else this.prepare();
     }
 
@@ -228,7 +266,7 @@ export class Match {
             case 'prepare': this.beginBattle(); return true;
             case 'battle':
                 if (this.duels.some(d => !d.done)) return false;
-                this.settle(); return true;
+                this.enter('settlement'); this.settle(); return true;
             default: return false;
         }
     }

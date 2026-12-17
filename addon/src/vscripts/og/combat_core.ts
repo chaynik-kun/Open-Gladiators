@@ -277,6 +277,12 @@ export class Core {
         this.bus.emit('ON_SHIELD_GAIN', { actor: target, target, source, amount });
     }
 
+    shieldTotal(target: number): number {
+        let amount = 0;
+        for (const s of this.shields) if (s.target === target && s.expires > this.now) amount += s.amount;
+        return amount;
+    }
+
     removeShield(target: number, source: string): void {
         const old = this.shields.find(s => s.target === target && s.source === source);
         if (!old) return;

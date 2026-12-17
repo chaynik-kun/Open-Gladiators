@@ -17,7 +17,18 @@ local players = {[7]=controller(7,171),[13]=controller(13,172)}
 local connected, cameras = {[7]=true,[13]=true}, {}
 PlayerResource = {IsValidPlayerID=function(_,id) return players[id] ~= nil end,GetTeam=function(_,id) return id==7 and 8 or 2 end,GetPlayer=function(_,id) return players[id] end,GetConnectionState=function(_,id) return connected[id] and 2 or 3 end,SetCameraTarget=function(_,id,target) cameras[id]=target end}
 PlayerResource.GetSelectedHeroEntity=noop
-CustomGameEventManager = {RegisterListener=function(_,name,event) listeners[name]=event end,Send_ServerToPlayer=function(_,who,_,data) private[who:GetPlayerID()]=data end}
+local results,live,snapshots={},{},{}
+CustomGameEventManager = {RegisterListener=function(_,name,event) listeners[name]=event end,Send_ServerToPlayer=function(_,who,event,data)
+    local id=who:GetPlayerID()
+    if event=='og_result' then results[id]=data
+    elseif event=='og_live' then live[id]=data
+    elseif event=='og_private' then private[id]=data; snapshots[id]=(snapshots[id] or 0)+1
+    else
+        assert(event=='og_delta' and private[id].version==data.base and data.version==data.base+1)
+        for k,v in pairs(data.changes) do private[id][k]=v end
+        private[id].version,private[id].seq,private[id].rev=data.version,data.seq,data.rev
+    end
+end}
 CustomNetTables = {SetTableValue=function(_,_,key,data) tables[key]=data end}
 Entities = {FindByName=function(_,_,name)
     if not markers then return nil end
@@ -136,15 +147,35 @@ assert(cameras[7]==preview and not preview.removed,'the same preview persists th
 local rev=private[7].rev
 now=27;listeners.og_command(171,{PlayerID=13,kind='buy',seq=2,slot=1,rev=rev,price=0})
 assert(private[7].gold==rules.start-offer.price and private[13].gold==rules.start and private[7].owned[offer.key])
+assert(results[7] and results[7].code=='ok' and results[7].kind=='buy' and results[7].requestSeq==2 and not results[13])
 local paid=private[7].gold
+listeners.og_command(171,{kind='lock',seq=3,rev=rev})
+assert(results[7].code=='busy')
+now=27.5;listeners.og_command(171,{kind='lock',seq=3,rev=rev})
+assert(results[7].code=='stale_rev' and results[7].seq==2 and results[7].rev==private[7].rev)
+now=27.75;listeners.og_command(171,{kind='buy',seq=3,slot=999,rev=private[7].rev})
+assert(results[7].code=='invalid' and results[7].kind=='buy' and results[7].requestSeq==3)
+local before=snapshots[7]
+listeners.og_sync(171,{})
+assert(snapshots[7]==before+1 and private[7].build[offer.key]==1)
 now=28;listeners.og_command(171,{kind='buy',seq=2,slot=1,rev=rev})
-assert(private[7].gold==paid and private[7].accepted==0)
+assert(private[7].gold==paid and results[7].code=='stale_seq')
 connected[7]=false;now=29;think();assert(tables.state.players[5].connected==0)
 connected[7]=true;now=32;think();assert(tables.state.players[5].connected==1 and private[7].gold==paid)
+assert(snapshots[7]>before+1)
 now=62;think()
+assert(tables.state.players[5].opponent>=-1)
+now=62.25;think()
+assert(live[7] and live[7].fighters[5].maxHp>0)
 assert(tables.state.phase=='battle' and preview.removed and cameras[7]~=preview,'battle camera frees the preview and targets the arena')
 for i=1,10000 do now=now+0.25; if not think() then break end end
 assert(winner and tables.state.phase=='finished' and spawned>16 and spawned==removed and peak<=32, string.format('winner=%s phase=%s round=%d spawned=%d removed=%d peak=%d',tostring(winner),tables.state.phase,tables.state.round,spawned,removed,peak))
+assert(private[7].build[offer.key] and next(private[7].ledger))
+local ranks={}
+for _,row in pairs(tables.state.players) do
+    assert(row.rank and not ranks[row.rank] and not row.build and not row.offers and not row.gold and not row.ledger)
+    ranks[row.rank]=true
+end
 local Combat=require('og.combat').Combat
 local catalog=require('og.catalog')
 local supportedOwners={}

@@ -1,6 +1,10 @@
 package.path = './game/scripts/vscripts/?.lua;' .. package.path
 local parse = require('og.wire').parse
 local result = require('og.wire').decideDuel
+local check = require('og.wire').check
+assert(check and check(nil,{kind='buy',seq=2,slot=1,rev=4},1,5)=='stale_rev')
+assert(check(nil,{kind='lock',seq=1,rev=4},1,5)=='stale_seq')
+assert(check(nil,nil,0,1)=='invalid')
 local r = parse(nil, {kind='buy',seq=7,slot=3,rev=2,PlayerID=99,price=0})
 assert(r and r.kind == 'buy' and r.seq == 7 and r.slot == 3 and r.PlayerID == nil and r.price == nil)
 assert(not parse(nil, {kind='buy',seq='7',slot=3,rev=2}))

@@ -64,3 +64,9 @@ Button.OgSchool:hover { background-color: #304c70; }
 .OgCard.rarity-1 .OgCardName { color: #c7d4df; }
 .OgCard.rarity-2 .OgCardName { color: #d0a7ff; }
 .OgCard.rarity-3 .OgCardName { color: #ffbd68; }
+.OgPlayer.OgOpponent { border-color: #ff9369; background-color: #66372ce8; }
+#OgFight, #OgTooltip { horizontal-align: center; text-align: center; background-color: #101d30ee; color: #f9e3bb; }
+#OgFight { max-width: 58%; margin-top: 100px; font-size: 15px; }
+#OgTooltip { max-width: 95%; font-size: 17px; }
+#OgLedger { width: 100%; max-height: 185px; overflow: squish scroll; }
+#OgLedger Label { font-size: 14px; color: #f6d395; }

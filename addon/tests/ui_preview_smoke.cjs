@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { runInNewContext } = require('node:vm');
 
-const source = readFileSync('tools/ui-preview/ui-preview.js', 'utf8');
+const source = readFileSync(require.resolve('../../tools/ui-preview/ui-preview.js'), 'utf8');
 const context = { globalThis: {}, console };
 runInNewContext(source, context);
 const preview = context.globalThis.OpenGladiatorsUiPreview;

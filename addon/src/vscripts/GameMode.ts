@@ -3,7 +3,7 @@ import { card, heroes, rules } from './og/catalog';
 import { Combat } from './og/combat';
 import { EngineDuel } from './og/combat_engine';
 import { Match, Seat } from './og/match';
-import { parse } from './og/wire';
+import { check, correlation, parse } from './og/wire';
 
 const teams = [DotaTeam.GOODGUYS,DotaTeam.BADGUYS,DotaTeam.CUSTOM_1,DotaTeam.CUSTOM_2,DotaTeam.CUSTOM_3,DotaTeam.CUSTOM_4,DotaTeam.CUSTOM_5,DotaTeam.CUSTOM_6];
 const time = { selection:24, prepare:35, battle:32 };
@@ -17,6 +17,8 @@ export class GameMode {
     private readonly controllers: Record<number,PlayerID | undefined> = {};
     private readonly previews: Record<number,{hero:string;unit:CDOTA_BaseNPC} | undefined> = {};
     private readonly recent: Record<number,number | undefined> = {};
+    private readonly versions: Record<number,number> = {};
+    private readonly syncAfter: Record<number,number> = {};
     private until = 0;
     private lastSync = 0;
     private blocked = false;
@@ -49,21 +51,37 @@ export class GameMode {
             const player = this.fromSource(source);
             if (!player) return;
             const seat = this.seatFor(player.GetPlayerID());
-            if (seat === undefined || !this.rateLimit(seat)) return;
+            if (seat === undefined) return;
+            const p = this.match.player(seat);
+            if (!p) return;
             const request = parse(data);
-            const accepted = !this.blocked && request !== undefined && this.match.act(seat,request);
-            this.sendPrivate(seat,accepted ? 1 : 0);
-            if (accepted && request?.kind === 'pick') {
-                const p=this.match.player(seat);
-                if (p) this.camera(p,false);
-                this.publish();
+            let code = this.rateLimit(seat) ? check(request,p.seq,p.rev) : 'busy';
+            if (request && code === 'ok') {
+                if (this.blocked || !p.connected || p.hp <= 0 || this.match.phase !== (request.kind === 'pick' ? 'selection' : 'prepare')) code='phase';
+                else if (!this.match.act(seat,request)) {
+                    const offer = request.kind === 'buy' ? card(p.offers[request.slot!-1]) : undefined;
+                    const cost = request.kind === 'reroll' ? rules.reroll : offer?.price ?? 0;
+                    if (request.kind === 'reroll' && p.shop.locked) code='locked';
+                    else if (cost > p.economy.balance()) code='funds';
+                    else if (offer && (p.build[offer.id] ?? 0) >= offer.maxLevel) code='max_level';
+                    else if (offer && !p.build[offer.id] && Object.keys(p.build).length >= rules.buildLimit) code='full';
+                    else code='unavailable';
+                } else {
+                    this.sendPrivate(seat,request.kind as OgKind);
+                    if (request.kind === 'pick') { this.camera(p,false); this.publish(); }
+                }
             }
+            const result: OgResult = {...correlation(data),seq:p.seq,rev:p.rev,code};
+            CustomGameEventManager.Send_ServerToPlayer(player,'og_result',result);
         });
         CustomGameEventManager.RegisterListener('og_sync',(source)=>{
             const player = this.fromSource(source);
             if (!player) return;
             const seat = this.seatFor(player.GetPlayerID());
-            if (seat !== undefined && this.rateLimit(seat)) this.sendPrivate(seat,1);
+            if (seat !== undefined && (this.syncAfter[seat] ?? -1) <= Time()) {
+                this.syncAfter[seat]=Time()+0.5;
+                this.sendPrivate(seat);
+            }
         });
         const catalogue: OgCatalogue = {heroes:{}};
         heroes.forEach((g,i)=>catalogue.heroes[i+1]=g);
@@ -103,7 +121,7 @@ export class GameMode {
         }
         this.match.start();
         this.until = now+time.selection;
-        this.match.seats().forEach(p=>this.camera(p,false));
+        this.match.seats().forEach(p=>{ this.camera(p,false); this.sendPrivate(p.id); });
         this.publish();
     }
 
@@ -121,26 +139,30 @@ export class GameMode {
                     const connected = PlayerResource.GetConnectionState(id) === ConnectionState.CONNECTED;
                     if (connected !== p.connected) {
                         this.match.setConnected(p.id,connected);
-                        if (connected) this.camera(p, this.match.phase === 'battle');
+                        if (connected) {
+                            this.camera(p, this.match.phase === 'battle');
+                            this.sendPrivate(p.id);
+                        }
+                        this.publish();
                     }
-                    if (connected) this.sendPrivate(p.id,1);
+
                 }
             }
             this.lastSync = now+2;
-            this.publish();
         }
         if (this.match.phase === 'battle') {
             this.combat.step(now,now >= this.until,(duel,who)=>{ this.match.resolve(duel,who); });
+            this.live();
             if (this.match.advance()) {
                 this.match.seats().forEach(p=>this.camera(p,false));
                 this.combat.clear();
                 this.publishHistory();
-                this.match.seats().forEach(p=>this.sendPrivate(p.id,1));
+                this.match.seats().forEach(p=>this.sendPrivate(p.id));
                 if (this.match.winner !== undefined) {
-                    GameRules.SetGameWinner(teams[this.match.winner]);
                     this.until = now;
                 } else this.until = now+time.prepare;
                 this.publish();
+                if (this.match.winner !== undefined) GameRules.SetGameWinner(teams[this.match.winner]);
             }
         } else if (now >= this.until) {
             this.match.advance();
@@ -153,7 +175,7 @@ export class GameMode {
                 this.match.seats().forEach(p=>this.camera(p,false));
             }
             this.publish();
-            this.match.seats().forEach(p=>this.sendPrivate(p.id,1));
+            this.match.seats().forEach(p=>this.sendPrivate(p.id));
         }
         return 0.25;
     }
@@ -184,10 +206,36 @@ export class GameMode {
         if (preview && !preview.unit.IsNull()) UTIL_Remove(preview.unit);
     }
 
+    private opponent(id:number): number {
+        if (this.match.phase !== 'battle') return -2;
+        for (const duel of this.match.duels) {
+            if (duel.a === id) return duel.b ?? -1;
+            if (duel.b === id) return duel.a;
+        }
+        return -2;
+    }
+
+    private live(): void {
+        for (const p of this.match.seats()) {
+            const pid=this.controllers[p.id];
+            if (pid === undefined || !p.connected) continue;
+            const player=PlayerResource.GetPlayer(pid);
+            if (!player) continue;
+            const data: OgLive={round:this.match.round,fighters:{}};
+            for (const id of [p.id,this.opponent(p.id)]) {
+                if (id >= 0) {
+                    const view=this.combat.view(id);
+                    if (view) data.fighters[id+1]=view;
+                }
+            }
+            CustomGameEventManager.Send_ServerToPlayer(player,'og_live',data);
+        }
+    }
+
     private publish(): void {
         const payload: OgPublic = {phase:this.blocked ? 'blocked' : this.match.phase,round:this.match.round,ends:this.until,winner:this.match.winner??-1,players:{},active:{}};
         for (const school of this.match.active) payload.active[school]=1;
-        for (const p of this.match.seats()) payload.players[p.id+1]={id:p.id,hero:p.hero,hp:p.hp,wins:p.wins,losses:p.losses,bot:p.bot?1:0,connected:p.connected?1:0};
+        this.match.standings().forEach((p,i)=>payload.players[p.id+1]={rank:i+1,opponent:this.opponent(p.id),strategy:p.bot?p.strategy:'',id:p.id,hero:p.hero,hp:p.hp,wins:p.wins,losses:p.losses,bot:p.bot?1:0,connected:p.connected?1:0});
         CustomNetTables.SetTableValue('og_match','state',payload);
     }
 
@@ -197,17 +245,21 @@ export class GameMode {
         CustomNetTables.SetTableValue('og_match','history',payload);
     }
 
-    private sendPrivate(id: number, accepted: number): void {
+    private sendPrivate(id: number, operation?: OgKind): void {
         const pid = this.controllers[id];
         const p = this.match.player(id);
         if (pid === undefined || !p) return;
         const player = PlayerResource.GetPlayer(pid);
         if (!player) return;
+        const base=this.versions[id] ?? 0;
+        const version=base+1;
+        this.versions[id]=version;
         const payload: OgPrivate = {
-            id,hero:p.hero,gold:p.gold,seq:p.seq,rev:p.rev,altar:p.altar??'',accepted,
+            id,hero:p.hero,gold:p.economy.balance(),seq:p.seq,rev:p.rev,altar:p.altar??'',version,ledger:{},
             bank:p.economy.preview(),locked:p.shop.locked ? 1 : 0,progression:p.progression,
             slots:rules.slots,reroll:rules.reroll,offers:{},build:{},owned:{}
         };
+        p.economy.log().slice(-16).forEach(({round,source,delta},i)=>payload.ledger[i+1]={round,source,delta});
         p.offers.forEach((key,i)=>{
             const c=card(key);
             if (c) payload.offers[i+1]={...c,key};
@@ -217,6 +269,27 @@ export class GameMode {
             const c=card(key);
             if (c) payload.owned[key]={key,effect:c.effect,maxLevel:c.maxLevel,sell:Math.floor(c.price*rules.sellRatio)};
         }
-        CustomGameEventManager.Send_ServerToPlayer(player,'og_private',payload);
+        if (!operation || base === 0) {
+            CustomGameEventManager.Send_ServerToPlayer(player,'og_private',payload);
+            return;
+        }
+        const changes: Partial<OgPrivate> = {};
+        if (operation === 'pick') changes.hero=p.hero;
+        else if (operation === 'altar') changes.altar=payload.altar;
+        else {
+            changes.locked=payload.locked;
+            if (operation !== 'lock' && operation !== 'unlock') {
+                changes.gold=payload.gold;
+                changes.bank=payload.bank;
+                changes.ledger=payload.ledger;
+                changes.offers=payload.offers;
+                if (operation !== 'reroll') {
+                    changes.build=payload.build;
+                    changes.owned=payload.owned;
+                    changes.progression=payload.progression;
+                }
+            }
+        }
+        CustomGameEventManager.Send_ServerToPlayer(player,'og_delta',{base,version,seq:p.seq,rev:p.rev,changes});
     }
 }

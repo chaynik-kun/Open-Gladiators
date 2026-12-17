@@ -1,6 +1,8 @@
 import csv
 import io
 import json
+import subprocess
+import tempfile
 import sys
 import unittest
 from pathlib import Path
@@ -23,6 +25,9 @@ class SimulationTests(unittest.TestCase):
         first = SimulationRunner(config).run()
         second = SimulationRunner(config).run()
 
+        self.assertIn('lua_sha256', first.contract)
+        self.assertEqual(sum(first.metrics['purchases'].values()), first.metrics['economy_sources']['card_buy'])
+        self.assertEqual(sum(first.metrics['cards'].values()), sum(first.metrics['purchases'].values()) - sum(first.metrics['sales'].values()))
         self.assertEqual(first.metrics, second.metrics)
         self.assertEqual(first.events, second.events)
         self.assertEqual(first.replay_hash, second.replay_hash)
@@ -54,16 +59,43 @@ class SimulationTests(unittest.TestCase):
         self.assertEqual(int(rows[0]["matches_completed"]), 1)
         self.assertIn("economy_ops", rows[0])
 
-    def test_workload_hooks_are_exposed_without_running_by_default(self):
-        config = SimulationConfig(matches=1, economy_ops=100_000, duels=10_000)
-        result = SimulationRunner(config).run()
+    def test_real_match(self):
+        result = SimulationRunner(SimulationConfig(matches=1)).run()
+        self.assertEqual(result.contract['model'], 'LuaJIT Match + Core')
+        self.assertEqual(result.metrics['failure_seeds'], [])
+        self.assertGreater(result.metrics['damage'], 0)
+        self.assertGreater(result.metrics['pool_checks'], 1)
+        self.assertTrue(result.metrics['cards'])
+        self.assertEqual(result.metrics['duels'], sum(e['type']=='duel' for e in result.events))
 
-        self.assertEqual(result.metrics["economy_ops_requested"], 100_000)
-        self.assertEqual(result.metrics["duels_requested"], 10_000)
-        self.assertTrue(result.metrics["workload_hooks_executed"])
-        self.assertTrue(result.metrics["economy_hook_executed"])
-        self.assertTrue(result.metrics["duel_hook_executed"])
+    def test_snapshots_and_workload(self):
+        result = SimulationRunner(SimulationConfig(matches=1, players=2, economy_ops=100000, duels=10000)).run()
+        m = result.metrics
+        self.assertFalse(m['workload_met'])
+        seats = [e['data'] for e in result.events if e['type'] == 'seat']
+        self.assertEqual(m['economy_ops'], sum(len(p['log']) for p in seats))
+        self.assertGreater(m['economy_sources']['card_buy'], 0)
+        self.assertEqual(len(seats), 2)
+        snapshots = [e['data'] for e in result.events if e['type'] == 'og_private']
+        self.assertEqual([s['gold'] for s in snapshots], [p['gold'] for p in seats])
+        self.assertTrue(any(e['type'] == 'state' and e['data']['phase'] == 'finished' for e in result.events))
+        result.events[-1]['data']['winner'] = -99
+        with self.assertRaises(ValueError):
+            SimulationRunner.replay(result.events)
+
+    def test_cli_threshold_and_csv(self):
+        with tempfile.TemporaryDirectory() as directory:
+            out = Path(directory) / 'run'
+            proc = subprocess.run([sys.executable, '-m', 'scripts.simulation', '--matches', '1',
+                                   '--format', 'both', '--duels', '10000', '--out', str(out)],
+                                  cwd=ROOT.parent, capture_output=True)
+            self.assertEqual(proc.returncode, 2, proc.stderr)
+            metrics = json.loads(out.with_suffix('.json').read_text(encoding='utf8'))['metrics']
+            with out.with_suffix('.csv').open(encoding='utf8', newline='') as stream:
+                row = next(csv.DictReader(stream))
+            self.assertEqual(json.loads(row['strategies']), metrics['strategies'])
+            self.assertFalse(metrics['workload_met'])
 
 
-if __name__ == "__main__":
+if __name__ == '__main__':
     unittest.main()

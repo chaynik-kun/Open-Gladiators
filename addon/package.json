@@ -2,7 +2,7 @@
     "name": "open_gladiators",
     "private": true,
     "scripts": {
-        "test": "luajit tests/shop.lua && luajit tests/card_pool.lua && luajit tests/economy.lua && luajit tests/progression.lua && luajit tests/effects.lua && luajit tests/bot_policy.lua && luajit tests/schools.lua && luajit tests/elements.lua && luajit tests/match.lua && luajit tests/protocol.lua && luajit tests/combat_events.lua && luajit tests/combat_core.lua && luajit tests/combat_engine.lua && luajit tests/engine_adapter.lua && node tests/panorama.cjs",
+        "test": "luajit tests/shop.lua && luajit tests/card_pool.lua && luajit tests/economy.lua && luajit tests/progression.lua && luajit tests/effects.lua && luajit tests/bot_policy.lua && luajit tests/schools.lua && luajit tests/elements.lua && luajit tests/match.lua && luajit tests/lifecycle.lua && luajit tests/invariants.lua && luajit tests/ranking.lua && luajit tests/statistics.lua && luajit tests/protocol.lua && luajit tests/combat_events.lua && luajit tests/combat_core.lua && luajit tests/combat_engine.lua && luajit tests/engine_adapter.lua && node tests/panorama.cjs && luajit tests/catalog.lua && node tests/catalog.cjs && luajit tests/effects_runtime.lua && luajit tests/effects_combat.lua && node tests/ui_preview_smoke.cjs && node tests/ui_preview_behavior.cjs",
         "build": "run-p build:*",
         "build:panorama": "tsc --project src/panorama/tsconfig.json",
         "build:vscripts": "tstl --project src/vscripts/tsconfig.json",

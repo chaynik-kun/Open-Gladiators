@@ -9,15 +9,15 @@ export class Pool {
     private readonly ownedCounts: Counts = {};
     private readonly reservations: Record<string, string> = {};
 
-    public static new(defaultCopies = 12): Pool {
+    public static new(defaultCopies?: number): Pool {
         return new Pool(defaultCopies);
     }
 
-    public constructor(defaultCopies = 12) {
-        if (!Number.isInteger(defaultCopies) || defaultCopies < 0) throw new Error('defaultCopies must be non-negative');
+    public constructor(defaultCopies?: number) {
+        if (defaultCopies !== undefined && (!Number.isInteger(defaultCopies) || defaultCopies < 0)) throw new Error('defaultCopies must be non-negative');
         for (const card of cards) {
-            this.total[card.id] = defaultCopies;
-            this.freeCounts[card.id] = defaultCopies;
+            this.total[card.id] = defaultCopies ?? card.copies;
+            this.freeCounts[card.id] = defaultCopies ?? card.copies;
             this.reservedCounts[card.id] = 0;
             this.ownedCounts[card.id] = 0;
         }

@@ -28,3 +28,16 @@ export function decideDuel(a: number, b: number, expired: boolean): 'ongoing' | 
     if (Math.abs(a-b) <= 5) return 'draw';
     return a > b ? 'a' : 'b';
 }
+
+export function check(r: Request | undefined, seq: number, rev: number): OgCode {
+    if (!r) return 'invalid';
+    if (r.seq <= seq) return 'stale_seq';
+    if (r.rev !== undefined && r.rev !== rev) return 'stale_rev';
+    return 'ok';
+}
+
+export function correlation(data: OgCommand): Pick<OgResult,'kind' | 'requestSeq'> {
+    const kind=data.kind;
+    const known=kind==='buy' || kind==='sell' || kind==='lock' || kind==='unlock' || kind==='reroll' || kind==='pick' || kind==='altar';
+    return {kind:known ? kind : 'invalid',requestSeq:integer(data.seq,1,999999999) ? data.seq : 0};
+}

@@ -9,6 +9,6 @@ export function elements(build: Record<string, number | undefined>): Levels {
 export function available(levels: Levels, school: School, required: number): boolean {
     return required >= 0 && levels[school] >= required;
 }
-export function scale(base: number, rank: number, aligned: number): number {
-    return base * (1 + (rank-1)*tuning.rank) * tuning.bonuses[Math.min(aligned,tuning.bonuses.length-1)];
+export function scale(base: number, rank: number, aligned: number, scalePerRank = tuning.rank): number {
+    return base * (1 + (rank-1)*scalePerRank) * tuning.bonuses[Math.min(aligned,tuning.bonuses.length-1)];
 }

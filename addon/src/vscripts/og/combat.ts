@@ -1,10 +1,12 @@
 import { equip } from './schools';
 import { elements, scale } from './elements';
-import { EngineDuel } from './combat_engine';
+import { EngineDuel, member } from './combat_engine';
 import { Card, cards, heroes, hero, stockSpells } from './catalog';
 import { Duel, Seat } from './match';
 import { opponentForRound, PveOpponent, pveOpponents } from './pve';
 import { decideDuel } from './wire';
+
+import { applyThresholds } from './thresholds';
 
 const models: Record<string,string> = {
     sven:'sven/sven', axe:'axe/axe', tiny:'tiny_01/tiny_01', lina:'lina/lina',
@@ -91,14 +93,12 @@ export class Combat {
         for (const c of cards) {
             const level = seat?.build[c.id] ?? 0;
             if (level <= 0) continue;
-            const stat = c.effect === 'vigor' ? 'maxHealth' : c.effect === 'fury' ? 'attackDamage' : c.effect === 'pace' ? 'moveSpeed' : undefined;
-            if (stat) engine.core.add(unit.entindex(),stat,c.id,c.value*level);
+            for (const effect of c.effects) {
+                const stat = effect === 'vigor' ? 'maxHealth' : effect === 'fury' ? 'attackDamage' : effect === 'pace' ? 'moveSpeed' : undefined;
+                if (stat) engine.core.add(unit.entindex(),stat,c.id,c.value*level);
+            }
         }
-        const schoolBonus = seat?.progression?.bonuses[school ?? 'ember'] ?? 0;
-        if (schoolBonus > 0 && seat) {
-            engine.core.add(unit.entindex(),'maxHealth','school_bonus',schoolBonus * 25);
-            engine.core.add(unit.entindex(),'attackDamage','school_bonus',schoolBonus * 3);
-        }
+        applyThresholds(engine.core, unit.entindex(), seat?.progression?.bonuses);
         hp = engine.core.value(unit.entindex(),'maxHealth',hp);
         attack = engine.core.value(unit.entindex(),'attackDamage',attack);
         speed = engine.core.value(unit.entindex(),'moveSpeed',speed);
@@ -155,6 +155,23 @@ export class Combat {
             this.encounters.push({engine,duel,a,b});
         }
         return true;
+    }
+
+    public view(id: number) {
+        const e = this.encounters.find(f => !f.duel.done && (f.duel.a === id || f.duel.b === id));
+        if (!e) return;
+        const unit = (e.duel.a === id ? e.a : e.b).unit;
+        if (member(unit)?.duel !== e.engine || !unit.IsAlive()) return;
+        const entity = unit.entindex();
+        const archived = this.matchStats.players[id]?.total;
+        const current = e.engine.core.stats.actors[entity]?.total;
+        const total = (key: 'procs' | 'damage' | 'taken' | 'healed' | 'absorbed') =>
+            (archived?.[key] ?? 0) + (current?.[key] ?? 0);
+        return {
+            hp:unit.GetHealth(), maxHp:unit.GetMaxHealth(), shield:e.engine.core.shieldTotal(entity),
+            effects:e.engine.effects.ids(unit), procs:total('procs'), damage:total('damage'),
+            taken:total('taken'), healing:total('healed'), absorbed:total('absorbed'),
+        };
     }
 
     public camera(id: number): CDOTA_BaseNPC | undefined {
@@ -298,25 +315,28 @@ export class Combat {
         if (c.range > 0 && distance > c.range) return false;
         if (c.effect === 'mend' && a.GetHealthPercent() > 73) return false;
         if (c.effect === 'guard' && (source.guardUntil > now || distance > 330)) return false;
-        const power = scale(c.value, level, source.seat?.altar === c.school ? source.strength : 0);
-        if (c.effect === 'summon' && (source.summon || !this.summon(source,power,now))) return false;
+        const power = scale(c.value, level, source.seat?.altar === c.school ? source.strength : 0,c.scalePerRank);
+        if (c.effects.includes('summon') && (source.summon || !this.summon(source,power,now))) return false;
         source.engine.cast(a,c.id);
         a.SetMana(a.GetMana()-c.mana);
         source.cooldowns[c.id] = now+c.cooldown;
-        if (c.effect === 'summon') return true;
-        if (c.effect === 'mend') source.engine.heal(a,c.id,power);
-        else if (c.effect === 'guard') {
-            source.engine.shield(a,c.id,power,now+3);
-            source.guardUntil = now+3;
-        } else {
-            if (c.effect === 'interrupt') b.AddNewModifier(a,undefined,'modifier_stunned',{duration:0.65+0.15*level});
-            const category = c.kind === 'item' ? 'item' : 'ability';
-            const damage = source.engine.hit(a,b,c.id,power,'magical',category,[c.kind,c.effect]);
-            const pet = target.summon?.unit;
-            if (c.effect === 'burst' && pet && !pet.IsNull() && pet.IsAlive() && distance2D(b.GetAbsOrigin(),pet.GetAbsOrigin()) <= 260) {
-                source.engine.hit(a,pet,c.id,power*0.65,'magical',category,[c.kind,c.effect,'splash']);
+        const runtime = source.engine.effects;
+        const category = c.kind === 'item' ? 'item' : 'ability';
+        for (const effect of c.effects) {
+            if (effect === 'mend') runtime.emit('heal',a,a,power,undefined,{id:c.id});
+            else if (effect === 'guard') {
+                source.guardUntil = now+3;
+                runtime.emit('shield',a,a,power,undefined,{id:c.id,until:source.guardUntil});
+            } else if (effect === 'strike' || effect === 'burst' || effect === 'drain' || effect === 'interrupt') {
+                if (effect === 'interrupt') b.AddNewModifier(a,undefined,'modifier_stunned',{duration:0.65+0.15*level});
+                const tags = [c.kind,effect];
+                const hit = runtime.emit('damage',a,b,power,undefined,{id:c.id,category,tags});
+                const pet = target.summon?.unit;
+                if (effect === 'burst' && pet && !pet.IsNull() && pet.IsAlive() && distance2D(b.GetAbsOrigin(),pet.GetAbsOrigin()) <= 260) {
+                    runtime.emit('damage',a,pet,power*0.65,undefined,{id:c.id,category,tags:[...tags,'splash']});
+                }
+                if (effect === 'drain') runtime.emit('heal',a,a,(hit?.actual ?? 0)*0.55,undefined,{id:c.id});
             }
-            if (c.effect === 'drain') source.engine.heal(a,c.id,damage*0.55);
         }
         return true;
     }

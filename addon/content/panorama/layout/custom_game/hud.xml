@@ -8,6 +8,7 @@
             <Label id="OgPhase" />
         </Panel>
         <Label id="OgStatus" hittest="false" />
+        <Label id="OgFight" hittest="false" />
         <Panel class="OgScore" hittest="false">
             <Label class="OgHeading" text="#og_players" />
             <Panel id="OgPlayers" class="OgColumn" hittest="false" />
@@ -15,6 +16,7 @@
             <Panel id="OgHistory" class="OgColumn" hittest="false" />
         </Panel>
         <Panel class="OgConsole" hittest="false">
+            <Label id="OgTooltip" hittest="false" />
             <Label id="OgPrompt" hittest="false" />
             <Panel id="OgOffers" class="OgFlow" hittest="false" />
             <Panel id="OgActions" class="OgFlow" hittest="false" />
@@ -31,7 +33,8 @@
                     <Label id="OgGold" />
                 </Panel>
             </Panel>
-            <Panel id="OgBuild" hittest="false" />
+            <Panel id="OgBuild" />
+            <Panel id="OgLedger" class="OgColumn" />
         </Panel>
     </Panel>
 </root>

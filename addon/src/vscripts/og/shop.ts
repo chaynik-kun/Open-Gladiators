@@ -1,20 +1,14 @@
 import { Card, cards, rules, School } from './catalog';
 import { Pool } from './card_pool';
 
-export const shopWeights = {
-    stages: [
-        {round: 1, rarity: [80, 17, 3]},
-        {round: 6, rarity: [65, 27, 8]},
-        {round: 12, rarity: [50, 35, 15]},
-    ],
-    affinity: 2,
-};
+import { shopWeights } from './catalog';
+export { shopWeights };
 const MOD = 2147483647;
 
 export class Shop {
     public locked = false;
     public readonly offers: string[] = [];
-    private readonly owned: Record<string, number> = {};
+    public readonly owned: Record<string, number> = {};
     private readonly owner: string;
     private eliminated = false;
     private seed: number;
@@ -43,7 +37,7 @@ export class Shop {
                 !c.tags.every(tag => this.active.includes(tag)) ||
                 !c.tags.some(tag => this.rarityUnlocked(c.rarity, levels[tag] ?? 0))) continue;
             groups[c.rarity - 1].push(c);
-            chances[c.rarity - 1].push(free * (affinity !== undefined && c.tags.includes(affinity) ? shopWeights.affinity : 1));
+            chances[c.rarity - 1].push(c.weight * free * (affinity !== undefined && c.tags.includes(affinity) ? shopWeights.affinity : 1));
         }
         for (let i = 0; i < this.offers.length; i++) {
             const group = this.pick(groups.map((g,j) => g.length > 0 ? weights[j] : 0));
@@ -79,7 +73,8 @@ export class Shop {
 
     public sell(id: string): boolean {
         if ((this.owned[id] ?? 0) <= 0 || !this.pool.returnOwned(id)) return false;
-        this.owned[id]--;
+        if (this.owned[id] === 1) delete this.owned[id];
+        else this.owned[id]--;
         return true;
     }
 
@@ -101,7 +96,7 @@ export class Shop {
         this.locked = false;
         this.releaseOffers();
         for (const id of Object.keys(this.owned)) {
-            while (this.owned[id] > 0) {
+            while ((this.owned[id] ?? 0) > 0) {
                 if (!this.sell(id)) throw new Error('Pool ownership mismatch: ' + id);
             }
         }

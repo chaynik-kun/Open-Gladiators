@@ -1,6 +1,13 @@
 export type EffectKind = 'damage' | 'heal' | 'shield';
 export type RefreshMode = 'stack' | 'refresh' | 'replace';
 
+export interface InstantEffect {
+    id: string;
+    until?: number;
+    category?: 'item' | 'ability';
+    tags?: string[];
+}
+
 export interface EffectEvent {
     kind: EffectKind | string;
     id?: string;
@@ -10,6 +17,8 @@ export interface EffectEvent {
     effect?: EffectInstance;
     time: number;
     chain: number;
+    instant?: InstantEffect;
+    actual?: number;
     [key: string]: any;
 }
 
@@ -18,6 +27,7 @@ export interface EffectDefinition {
     amount: number;
     duration?: number;
     period?: number;
+    ticks?: number;
     stacks?: number;
     priority?: number;
     refresh?: RefreshMode;
@@ -35,6 +45,7 @@ export interface EffectInstance {
     applied: number;
     expires?: number;
     nextTick?: number;
+    remaining?: number;
     removed: boolean;
 }
 
@@ -44,6 +55,7 @@ interface Hook {
 }
 
 function entityId(entity: any): any {
+    if (typeof entity === 'number') return entity;
     if (entity && entity.id !== undefined) return entity.id;
     if (entity && entity.entindex !== undefined) return entity.entindex();
     return entity;
@@ -55,12 +67,15 @@ export class EffectsRuntime {
     private hooks: { [name: string]: Hook[] } = {};
     private now = 0;
     private chainLimit: number;
+    private depth = -1;
+    private nodes = 0;
 
     constructor(options?: { chainLimit?: number }) {
         this.chainLimit = options && options.chainLimit !== undefined ? options.chainLimit : 8;
     }
 
     define(id: string, definition: EffectDefinition): void {
+        if (definition.period !== undefined && !(definition.period > 0)) throw new Error('Invalid period');
         this.definitions[id] = definition;
     }
 
@@ -70,10 +85,15 @@ export class EffectsRuntime {
         this.hooks[name].sort((a, b) => b.priority - a.priority);
     }
 
-    apply(id: string, source: any, target: any): EffectInstance {
+    apply(id: string, source: any, target: any, time = this.now): EffectInstance {
+        this.now = Math.max(time,this.now);
         const definition = this.definitions[id];
         if (!definition) throw new Error('Unknown effect: ' + id);
-        const same = this.find(id, target);
+        let same = this.find(id, target, source);
+        if (same?.expires !== undefined && same.expires <= this.now) {
+            this.tick(this.now);
+            same = this.find(id, target, source);
+        }
         if (same) {
             const mode = definition.refresh || 'refresh';
             if (mode === 'replace') {
@@ -82,12 +102,13 @@ export class EffectsRuntime {
                 if (mode === 'stack') same.stacks = Math.min(definition.stacks || 1, same.stacks + 1);
                 if (definition.duration !== undefined) same.expires = this.now + definition.duration;
                 same.amount = definition.amount;
+                same.remaining = definition.ticks;
                 return same;
             }
         }
         const instance: EffectInstance = {
             id, definition, source, target, amount: definition.amount,
-            stacks: definition.stacks || 1, applied: this.now, removed: false
+            remaining: definition.ticks, stacks: definition.refresh === 'stack' ? 1 : definition.stacks ?? 1, applied: this.now, removed: false
         };
         if (definition.duration !== undefined) instance.expires = this.now + definition.duration;
         if (definition.period !== undefined) instance.nextTick = this.now + definition.period;
@@ -103,15 +124,25 @@ export class EffectsRuntime {
         this.dispatch('remove', { kind: 'remove', id: effect.id, amount: 0, source: effect.source, target: effect.target, effect, time: this.now, chain: 0 });
     }
 
-    has(id: string, target: any): boolean {
-        return this.find(id, target) !== undefined;
+    has(id: string, target: any, source?: any): boolean {
+        return this.find(id, target, source) !== undefined;
+    }
+
+    cleanup(entity?: any): void {
+        for (const e of this.active.slice()) {
+            if (entity === undefined || entityId(e.target) === entityId(entity) || entityId(e.source) === entityId(entity)) this.remove(e);
+        }
+    }
+
+    ids(target: any): string[] {
+        return this.active.filter(e => entityId(e.target) === entityId(target)).map(e => e.id);
     }
 
     absorb(target: any, amount: number): number {
         let remaining = amount;
-        for (let i = 0; i < this.active.length && remaining > 0; i++) {
-            const effect = this.active[i];
-            if (!effect.removed && effect.target === target && effect.definition.kind === 'shield') {
+        for (const effect of this.active.slice()) {
+            if (remaining <= 0) break;
+            if (!effect.removed && entityId(effect.target) === entityId(target) && effect.definition.kind === 'shield') {
                 const absorbed = Math.min(remaining, effect.amount * effect.stacks);
                 effect.amount = effect.amount * effect.stacks - absorbed;
                 effect.stacks = 1;
@@ -122,10 +153,10 @@ export class EffectsRuntime {
         return amount - remaining;
     }
 
-    emit(kind: string, source: any, target: any, amount: number, parent?: EffectEvent): EffectEvent | undefined {
-        const chain = parent ? parent.chain + 1 : 0;
+    emit(kind: string, source: any, target: any, amount: number, parent?: EffectEvent, instant?: InstantEffect): EffectEvent | undefined {
+        const chain = Math.max(this.depth, parent?.chain ?? -1) + 1;
         if (chain > this.chainLimit) return;
-        const event: EffectEvent = { kind, amount, source, target, time: this.now, chain, effect: parent ? parent.effect : undefined };
+        const event: EffectEvent = { kind, amount, source, target, time: this.now, chain, instant, id: instant?.id ?? parent?.effect?.id, effect: parent ? parent.effect : undefined };
         this.dispatch(kind, event);
         return event;
     }
@@ -137,38 +168,50 @@ export class EffectsRuntime {
         for (let i = 0; i < snapshot.length; i++) {
             const effect = snapshot[i];
             if (effect.removed) continue;
-            if (effect.expires !== undefined && time >= effect.expires) {
-                this.dispatch('expire', { kind: 'expire', id: effect.id, amount: 0, source: effect.source, target: effect.target, effect, time, chain: 0 });
+            const period = effect.definition.period;
+            while (period !== undefined && effect.nextTick !== undefined && effect.nextTick <= time &&
+                (effect.expires === undefined || effect.nextTick < effect.expires) && !effect.removed) {
+                const due = effect.nextTick;
+                effect.nextTick += period;
+                if (effect.remaining !== undefined) effect.remaining--;
+                this.emit(effect.definition.kind, effect.source, effect.target, effect.amount * effect.stacks,
+                    { kind: 'periodic', amount: effect.amount, source: effect.source, target: effect.target, effect, time: due, chain: 0 });
+                if (effect.remaining === 0 || effect.nextTick <= due) break;
+            }
+            if (!effect.removed && (effect.remaining === 0 || (effect.expires !== undefined && time >= effect.expires))) {
                 effect.removed = true;
                 this.removeActive(effect);
-                continue;
-            }
-            const period = effect.definition.period;
-            if (period !== undefined && effect.nextTick !== undefined) {
-                while (!effect.removed && effect.nextTick <= time) {
-                    this.emit(effect.definition.kind, effect.source, effect.target, effect.amount * effect.stacks, { kind: 'periodic', amount: effect.amount, source: effect.source, target: effect.target, effect, time: effect.nextTick, chain: 0 });
-                    effect.nextTick = effect.nextTick + period;
-                }
+                this.dispatch('expire', { kind: 'expire', id: effect.id, amount: 0, source: effect.source, target: effect.target, effect, time, chain: 0 });
             }
         }
     }
 
     private dispatch(name: string, event: EffectEvent): void {
-        const hooks = this.hooks[name];
-        if (hooks !== undefined) for (let i = 0; i < hooks.length; i++) {
-            const handler = hooks[i].fn;
-            handler(event);
+        const previous = this.depth;
+        if (previous < 0) this.nodes = 0;
+        event.chain = Math.max(previous + 1, event.chain);
+        if (event.chain > this.chainLimit || ++this.nodes > 128) return;
+        this.depth = event.chain;
+        try {
+            const listeners = name === 'expire' || name === 'remove' ? [event.effect!] : this.active.slice();
+            for (const hook of this.hooks[name]?.slice() ?? []) hook.fn(event);
+            for (const e of listeners) {
+                if (e.removed && e !== event.effect) continue;
+                if (e.removed && name !== 'expire' && name !== 'remove') continue;
+                if (e.definition.on !== name || entityId(e.target) !== entityId(event.target) || entityId(e.source) !== entityId(event.source)) continue;
+                e.definition.trigger?.({...event, effect:e, id:e.id});
+            }
+        } catch (error) {
+            this.depth = previous;
+            throw error;
         }
-        if (event.effect && event.effect.definition.on === name && event.effect.definition.trigger) {
-            const trigger = event.effect.definition.trigger;
-            trigger(event);
-        }
+        this.depth = previous;
     }
 
-    private find(id: string, target: any): EffectInstance | undefined {
+    private find(id: string, target: any, source?: any): EffectInstance | undefined {
         for (let i = 0; i < this.active.length; i++) {
             const effect = this.active[i];
-            if (!effect.removed && effect.id === id && entityId(effect.target) === entityId(target)) return effect;
+            if (!effect.removed && effect.id === id && (source === undefined || entityId(effect.source) === entityId(source)) && entityId(effect.target) === entityId(target)) return effect;
         }
         return undefined;
     }

@@ -1,3 +1,4 @@
+import { EffectsRuntime } from './effects/runtime';
 import { Core, DamageContext, Hit, Kind } from './combat_core';
 
 const modifier = 'modifier_og_combat';
@@ -79,6 +80,7 @@ export function taken(unit: CDOTA_BaseNPC, attacker: CDOTA_BaseNPC) {
 export class EngineDuel {
     readonly core: Core;
     private request?: Request;
+    readonly effects = new EffectsRuntime();
     private closed = false;
     private seed: number;
 
@@ -87,6 +89,20 @@ export class EngineDuel {
         this.seed = duel * 7919 + round + 1;
         if (deferStart) this.core.now = now;
         else this.core.tick(now);
+        this.effects.on('damage', e => {
+            if (member(e.source)?.duel !== this || member(e.target)?.duel !== this || !e.source.IsAlive() || !e.target.IsAlive()) return;
+            e.actual = this.hit(e.source,e.target,e.id ?? 'effect',e.amount,'magical',
+                e.instant?.category ?? 'proc',e.instant?.tags ?? ['periodic']);
+        });
+        this.effects.on('shield', e => {
+            if (member(e.source)?.duel !== this || member(e.target)?.duel !== this || !e.target.IsAlive()) return;
+            this.shield(e.target,e.id ?? 'effect',e.amount,e.instant?.until ?? e.effect?.expires ?? this.core.now);
+        });
+        this.effects.on('heal', e => {
+            if (member(e.source)?.duel === this && member(e.target)?.duel === this && e.source.IsAlive() && e.target.IsAlive()) {
+                this.heal(e.target,e.id ?? 'effect',e.amount);
+            }
+        });
         this.core.leech = (id: number, amount: number, source: string) => {
             const m = members[id];
             if (m?.duel === this) this.heal(m.unit, source, amount);
@@ -226,6 +242,7 @@ export class EngineDuel {
         const m = member(unit);
         if (m?.duel !== this) return;
         this.flush(m);
+        this.effects.cleanup(unit);
         delete members[unit.entindex()];
         unit.RemoveModifierByName(modifier);
     }
@@ -238,6 +255,7 @@ export class EngineDuel {
             if (m.unit.IsNull()) delete members[Number(key)];
             else this.leave(m.unit);
         }
+        this.effects.cleanup();
         this.core.leech = undefined;
         this.core.finish();
     }

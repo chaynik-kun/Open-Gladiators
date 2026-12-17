@@ -76,11 +76,11 @@ export function equip(engine: EngineDuel, unit: CDOTA_BaseNPC, enemy: CDOTA_Base
             engine.shield(unit,brace.id,brace.power,core.now + brace.duration);
         });
     }
-    let next = 0, left = 0;
+
     if (available(levels,'ember',kiln.level)) {
+        engine.effects.define('kiln_ash',{kind:'damage',amount:kiln.burn,period:kiln.interval,ticks:kiln.ticks});
         subscribe(core,owner,{id:'kiln',event:'ON_ATTACK_LANDED',when:e=>e.data.target === target && live()}, () => {
-            if (left === 0) next = core.now + kiln.interval;
-            left = kiln.ticks;
+            engine.effects.apply('kiln_ash',unit,enemy,core.now);
             engine.hit(unit,enemy,'kiln',kiln.impact,'pure','proc');
         });
     }
@@ -95,13 +95,7 @@ export function equip(engine: EngineDuel, unit: CDOTA_BaseNPC, enemy: CDOTA_Base
             engine.hit(unit,enemy,recoil.id,recoil.power,'physical','proc',['reflected']);
         });
     }
-    return () => {
-        while (left > 0 && next <= core.now && live()) {
-            left--;
-            next += kiln.interval;
-            engine.hit(unit,enemy,'kiln_ash',kiln.burn,'magical','proc',['periodic']);
-        }
-    };
+    return () => engine.effects.tick(core.now);
 }
 const arc = {id:'arc',level:3,chance:0.5,cooldown:2,limit:6,power:40};
 const recoil = {id:'recoil',level:3,cooldown:1,power:24};

@@ -42,7 +42,8 @@ function score(policy: BotPolicy, offer: BotOffer, snapshot: BotSnapshot): numbe
     if (policy === 'economic') return value * 1000 / card.price - card.price;
     if (policy === 'mono-school') return schoolMatch * 100000 + value;
     if (policy === 'hybrid') return hybrid * 100000 + schoolMatch * 10000 + value;
-    return value * 100 - card.price;
+    const repeat = snapshot.owned.some(x=>x.id===card.id) ? 15 : 0;
+    return (value + repeat + schoolMatch * 5) * 100 - card.price;
 }
 
 function bestOffer(policy: BotPolicy, snapshot: BotSnapshot): BotOffer | undefined {
