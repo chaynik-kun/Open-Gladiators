@@ -66,6 +66,8 @@ for (const [,script] of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) runInNew
 const click = action => panel.onclick({target:{dataset:{action}}});
 const change = (setting,value) => panel.onchange({target:{dataset:{setting},value}});
 change('locale','en');
+assert.match(panel.innerHTML,/Language/);
+assert.doesNotMatch(panel.innerHTML,/undefined/);
 change('viewport','ultrawide');
 assert.match(panel.innerHTML,/2560px/);
 assert.match(panel.innerHTML,/Stone Strike/);
@@ -98,5 +100,7 @@ const progress = desktop.OpenGladiatorsUiPreview.snapshot().progression;
 assert.equal(progress.rarities.storm,2);
 assert.equal(progress.rarities.ember,3);
 change('locale','ru');
+assert.match(panel.innerHTML,/Язык/);
+assert.doesNotMatch(panel.innerHTML,/undefined/);
 assert.match(panel.innerHTML,/Продать/);
 console.log('PASS: mock transport, transactions, thresholds, phases, timers and standalone UI');

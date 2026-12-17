@@ -41,7 +41,7 @@ summary { cursor:pointer }</style>
   const state = {locale:'ru', viewport:'responsive', phase:'prepare', delay:0, error:false};
   const copy = x => JSON.parse(JSON.stringify(x));
   const schools = ['stone','storm','ember'];
-  const cards = schools.map((key,i) => ({key, price:100+i*20, sell:50+i*10}));
+  const cards = schools.map(key => ({key, price:100, sell:50}));
   const thresholds = [4,10,20,40];
   function progression(build, base) {
     const p = {levels:{}, bonuses:{}, rarities:{}, next:{}, gladiatorLevel:1};
@@ -185,7 +185,7 @@ summary { cursor:pointer }</style>
     const l = labels[state.locale], p = me.progression;
     const blocked = state.pending || state.phase !== 'prepare';
     function select(k,options) {
-      return `<label>${l[k]} <select data-setting="${k}">${Object.entries(options).map(([id,text]) =>
+      return `<label>${l[k==='locale'?'language':k]} <select data-setting="${k}">${Object.entries(options).map(([id,text]) =>
         `<option value="${id}" ${String(state[k])===id?'selected':''}>${text}</option>`).join('')}</select></label>`;
     }
     function button(action,text,disabled=blocked) {
