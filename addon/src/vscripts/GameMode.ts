@@ -3,6 +3,7 @@ import { card, heroes, rules } from './og/catalog';
 import { artifacts, gear, profiles } from './og/loot';
 import { craft, craftTriggers, craftOps, Reward } from './og/p5';
 import { potentialLoss, schedule } from './og/schedule';
+import { removeActor } from './og/appearance';
 import { Combat } from './og/combat';
 import { EngineDuel } from './og/combat_engine';
 import { Match, Seat } from './og/match';
@@ -235,7 +236,7 @@ export class GameMode {
         const preview=this.previews[p.id];
         if (fight || this.match.winner !== undefined) {
             PlayerResource.SetCameraTarget(id,fight ? this.combat.camera(p.id) : undefined);
-            if (preview && !preview.unit.IsNull()) UTIL_Remove(preview.unit);
+            if (preview) removeActor(preview.unit);
             delete this.previews[p.id];
             return;
         }
@@ -250,7 +251,7 @@ export class GameMode {
             : undefined;
         this.previews[p.id]=unit !== undefined ? {hero:p.hero,unit} : undefined;
         PlayerResource.SetCameraTarget(id,unit ?? PlayerResource.GetSelectedHeroEntity(id));
-        if (preview && !preview.unit.IsNull()) UTIL_Remove(preview.unit);
+        if (preview) removeActor(preview.unit);
     }
 
     private opponent(id:number): number {

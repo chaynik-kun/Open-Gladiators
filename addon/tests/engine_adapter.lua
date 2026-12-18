@@ -63,6 +63,8 @@ CreateUnitByName=function(name,at,_,_,_,team)
     units[spawned]=unit
     local index=spawned
     unit.entindex=function() return index end
+    unit.GetLevel=function(u) return rawget(u,'level') or 1 end
+    unit.CreatureLevelUp=function(u, n) u.level=u:GetLevel()+n end
     unit.GetHealth=function(u) return u.hp end
     unit.GetMaxHealth=function(u) return u.max end
     unit.SetModel=function(u,m) u.model=m end
@@ -255,6 +257,26 @@ lina.pos=Vector(slardar.pos.x-349,slardar.pos.y,slardar.pos.z)
 probe:step(1.25,false,noop)
 assert(#nativeOrders==oldOrders+2 and nativeOrders[#nativeOrders].centered and nativeOrders[#nativeOrders].caster==slardar,'stomp issues a no-target order within its native radius')
 probe:clear()
+local stockCount=0
+for id,spell in pairs(catalog.stockSpells) do
+    local seats={[0]={hero='sven',build={[id]=4}},[1]={hero='lina',build={}}}
+    first,oldOrders=spawned+1,#nativeOrders
+    assert(probe:begin({{id=1,a=0,b=1,done=false}},function(_,id) return seats[id] end,1))
+    local a,b=units[first],units[first+1]
+    assert(a.nativeAbility.name==id and a.nativeAbility.level==4,id)
+    a.nativeAbility.GetSpecialValueFor=function(_,key) assert(key==spell.radiusKey);return 300 end
+    b.pos=Vector(a.pos.x+175,a.pos.y,a.pos.z)
+    probe:step(0.25,false,noop)
+    local cast=nativeOrders[#nativeOrders]
+    assert(#nativeOrders==oldOrders+1 and cast.caster==a,id)
+    assert((spell.mode=='point' and cast.point==b.pos) or
+           (spell.mode=='radius' and cast.centered) or
+           (spell.mode=='target' and cast.target==b),id)
+    stockCount=stockCount+1
+    probe:clear()
+end
+assert(stockCount==14)
+print('PASS: all 14 stock spells route rank 4 through their production cast mode')
 before=spawned
 spellCount=spells
 local seats={[0]={hero='sven',build={sentinel=1}},[1]={hero='lina',build={flare=1}}}
@@ -270,6 +292,7 @@ local function neutral(round, id)
     return units[first+1], units[first]
 end
 local opener, scout, guardian, veteran, boss = neutral(1), neutral(5), neutral(10), neutral(15), neutral(20)
+assert(scout:GetLevel()==5 and guardian:GetLevel()==10 and veteran:GetLevel()==15 and boss:GetLevel()==20,'native creature levels must follow the PvE schedule')
 assert(opener.name=='og_melee' and scout.name=='og_ranged','round 5 should field a ranged opponent instead of the round 1 brawler')
 assert(opener.model~=scout.model and scout.model~=guardian.model and guardian.model~=boss.model and opener.model~=boss.model,'PvE milestones should have distinct looks')
 for _,unit in ipairs({opener,scout,guardian,boss}) do

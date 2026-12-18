@@ -10,13 +10,8 @@ import { applyThresholds } from './thresholds';
 import { loadout } from './loadout';
 import { bindRunes } from './runes';
 
-const models: Record<string,string> = {
-    sven:'sven/sven', axe:'axe/axe', tiny:'tiny_01/tiny_01', lina:'lina/lina',
-    ember_spirit:'ember_spirit/ember_spirit', dragon_knight:'dragon_knight/dragon_knight',
-    drow_ranger:'drow/drow_base', windrunner:'windrunner/windrunner', razor:'razor/razor',
-    tidehunter:'tidehunter/tidehunter', slardar:'slardar/slardar', morphling:'morphling/morphling',
-};
-function model(id: string): string { return models[id] ? `models/heroes/${models[id]}.vmdl` : 'models/creeps/neutral_creeps/n_creep_centaur_med/n_creep_centaur_med.vmdl'; }
+import { applyLook, look, removeActor } from './appearance';
+
 function distance2D(a: Vector, b: Vector): number {
     const dx = a.x-b.x;
     const dy = a.y-b.y;
@@ -53,9 +48,7 @@ export class Combat {
         if (!hero(id)) return;
         const unit=CreateUnitByName('og_melee',origin,true,undefined,undefined,team);
         if (!unit) return;
-        const appearance=model(id);
-        unit.SetModel(appearance);
-        unit.SetOriginalModel(appearance);
+        applyLook(unit,look(id)!);
         unit.SetModelScale(1.25);
         unit.SetForwardVector(Vector(0,-1,0));
         unit.AddNewModifier(unit,undefined,'modifier_invulnerable',{});
@@ -63,7 +56,13 @@ export class Combat {
         return unit;
     }
     public static precache(context: CScriptPrecacheContext): void {
-        heroes.forEach(h => PrecacheResource('model',model(h.id),context));
+        const paths = new Set<string>();
+        for (const h of heroes) {
+            const appearance=look(h.id)!;
+            paths.add(appearance.model);
+            for (const part of appearance.wearables) paths.add(part);
+        }
+        for (const path of paths) PrecacheResource('model',path,context);
         pveOpponents.forEach(p=>PrecacheResource('model',p.model,context));
         PrecacheResource('particle','particles/base_attacks/ranged_tower_bad.vpcf',context);
         for (const spell of Object.values(stockSpells)) {
@@ -104,9 +103,12 @@ export class Combat {
         hp = engine.core.value(unit.entindex(),'maxHealth',hp);
         attack = engine.core.value(unit.entindex(),'attackDamage',attack);
         speed = engine.core.value(unit.entindex(),'moveSpeed',speed);
-        const appearance = info ? model(info.id) : pve!.model;
-        unit.SetModel(appearance);
-        unit.SetOriginalModel(appearance);
+        applyLook(unit,info ? look(info.id)! : {model:pve!.model,wearables:[]});
+        const creature = unit as CDOTA_BaseNPC_Creature;
+        if (pve !== undefined && typeof creature.CreatureLevelUp === 'function') {
+            const level = Math.max(0,round-creature.GetLevel());
+            if (level > 0) creature.CreatureLevelUp(level);
+        }
         unit.SetBaseMaxHealth(hp);
         unit.SetMaxHealth(hp);
         unit.SetHealth(hp);
@@ -147,8 +149,8 @@ export class Combat {
             const b = this.spawn(engine,right.GetAbsOrigin(),DotaTeam.BADGUYS,round,opponent);
             if (!a || !b) {
                 engine.finish();
-                if (a) UTIL_Remove(a.unit);
-                if (b) UTIL_Remove(b.unit);
+                if (a) removeActor(a.unit);
+                if (b) removeActor(b.unit);
                 this.clear(); return false;
             }
             this.bind(a,b,challenger);
@@ -194,7 +196,7 @@ export class Combat {
         const removed = index === undefined ? actor.pets.splice(0,actor.pets.length) : actor.pets.splice(index,1);
         for (const {unit} of removed) {
             actor.engine.leave(unit);
-            if (!unit.IsNull()) UTIL_Remove(unit);
+            removeActor(unit);
         }
     }
 
@@ -207,8 +209,7 @@ export class Combat {
         const summon = CreateUnitByName(name,Vector(at.x+72,at.y+72,at.z),true,undefined,undefined,source.GetTeamNumber());
         if (!summon) return false;
         if (info) {
-            summon.SetModel(model(info.id));
-            summon.SetOriginalModel(model(info.id));
+            applyLook(summon,look(info.id)!);
         }
         const hp = Math.max(1,Math.floor(health));
         summon.SetBaseMaxHealth(hp);
@@ -402,8 +403,8 @@ export class Combat {
             this.removeSummon(e.a);
             this.removeSummon(e.b);
             if (!e.duel.done) e.engine.finish();
-            if (!e.a.unit.IsNull()) UTIL_Remove(e.a.unit);
-            if (!e.b.unit.IsNull()) UTIL_Remove(e.b.unit);
+            removeActor(e.a.unit);
+            removeActor(e.b.unit);
         }
         this.encounters = [];
     }

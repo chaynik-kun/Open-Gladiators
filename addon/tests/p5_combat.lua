@@ -183,7 +183,9 @@ do
     local duel={a=0,b=1,id=4}
     assert(combat:begin({duel,{a=2,b=3,id=5}},seat,7))
     local a,b=combat:camera(0),combat:camera(1)
-    assert(a.model and a.model:find('neutral_creeps') and a.model==combat:camera(2).model)
+    local appearance=require('og.appearance')
+    assert(a.model==appearance:look('keldra').model and combat:camera(2).model==appearance:look('nethri').model)
+    assert(a.model~=combat:camera(2).model)
     local d=member(nil,a).duel
     local spirit,copy
     for _,u in pairs(units) do
