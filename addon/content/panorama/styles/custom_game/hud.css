@@ -89,3 +89,4 @@ Button.OgSchool:hover { background-color: #31554c; }
 #OgProfile { margin-bottom: 4px; }
 .OgLoadoutHeader .OgColumn { width: fill-parent-flow(1); }
 .OgCard .OgCardDetail { max-height: 72px; text-overflow: ellipsis; }
+.OgShopToggle { horizontal-align: center; margin-top: 5px; }

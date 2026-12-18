@@ -21,6 +21,7 @@
             <Label id="OgPrompt" hittest="false" />
             <Panel id="OgOffers" class="OgFlow" hittest="false" />
             <Panel id="OgActions" class="OgFlow" hittest="false" />
+            <Button id="OgShopToggle" class="OgButton OgShopToggle"><Label id="OgShopToggleLabel" text="#og_shop_open" /></Button>
         </Panel>
         <Panel class="OgElements" hittest="false">
             <Label class="OgHeading" text="#og_altar" />

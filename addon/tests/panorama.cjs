@@ -156,3 +156,14 @@ for(const lang of ['english','russian']) {
     const loc=readFileSync(`game/resource/addon_${lang}.txt`,'utf8');
     for(const token of ['pending','error_busy','error_stale_seq','error_stale_rev','ledger','place','opponent','procs','absorbed','card_buy']) assert.ok(loc.includes(`"og_${token}"`),token);
 }
+const shopToggle=byId('#OgShopToggle');
+assert.equal(typeof shopToggle.events.onactivate,'function','production shop must be reopenable');prep(17);
+assert.equal(shopToggle.visible,true);
+assert.equal(byId('#OgOffers').visible,true);
+shopToggle.events.onactivate();
+assert.equal(byId('#OgOffers').visible,false);
+assert.equal(byId('#OgActions').visible,false);
+assert.equal(byId('#OgShopToggleLabel').text,'Shop Open');
+shopToggle.events.onactivate();
+assert.equal(byId('#OgOffers').visible,true);
+assert.equal(byId('#OgShopToggleLabel').text,'Shop Close');

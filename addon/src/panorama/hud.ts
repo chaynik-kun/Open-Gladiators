@@ -7,6 +7,7 @@ let ogPending: OgCommand | undefined;
 let ogSyncing=false;
 let ogError='';
 let ogShopSignature='';
+let ogShopOpen=true;
 function ogSync(): void {
     if (ogSyncing) return;
     ogSyncing=true;
@@ -308,6 +309,12 @@ function ogRender(): void {
         });
     }
     const signature=JSON.stringify([phase,seat && seat.hp>0,ogFilter,self?.ready,self?.hero,self?.offers,self?.build,self?.locked,self?.reroll,ogCatalogue]);
+    const shopping = phase === 'prepare' && self !== undefined && seat !== undefined && seat.hp > 0;
+    $('#OgShopToggle').visible = shopping;
+    ogLabel('#OgShopToggleLabel',ogText(ogShopOpen ? 'shop_close' : 'shop_open'));
+    offers.visible = phase === 'selection' || (shopping && ogShopOpen);
+    actions.visible = shopping && ogShopOpen;
+    $('#OgTooltip').visible = shopping && ogShopOpen;
     if (signature!==ogShopSignature) {
         ogShopSignature=signature;
         offers.RemoveAndDeleteChildren();
@@ -459,6 +466,7 @@ GameEvents.Subscribe('og_live',data=>{
         return `${ogName(Number(key)-1)} · ${f.hp}/${f.maxHp} HP · ${ogText('shield')} ${f.shield} · ${ogText('dealt')} ${Math.round(f.damage)} · ${ogText('taken')} ${Math.round(f.taken)} · ${ogText('healing')} ${Math.round(f.healing)} · ${ogText('absorbed')} ${Math.round(f.absorbed)} · ${ogText('procs')} ${f.procs} ${effects}`;
     }).join('\n'));
 });
+$('#OgShopToggle').SetPanelEvent('onactivate',()=>{ogShopOpen=!ogShopOpen;ogRender();});
 ogSync();
 for (const part of [DotaDefaultUIElement_t.DOTA_DEFAULT_UI_TOP_BAR,
     DotaDefaultUIElement_t.DOTA_DEFAULT_UI_ACTION_PANEL,

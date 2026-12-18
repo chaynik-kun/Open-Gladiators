@@ -11,6 +11,8 @@
         "og_pick_prompt" "Выбери гладиатора"
         "og_picked_prompt" "Гладиатор выбран • До подготовки выбор можно изменить"
         "og_shop_prompt" "Подготовка • Купи способности перед боем"
+        "og_shop_open" "Открыть магазин"
+        "og_shop_close" "Закрыть магазин"
         "og_sven_storm_bolt" "Storm Hammer"
         "og_sven_storm_bolt_effect" "Урон и оглушение по площади"
         "og_zuus_lightning_bolt" "Lightning Bolt"
