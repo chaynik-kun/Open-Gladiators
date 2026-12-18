@@ -16,24 +16,7 @@ RUNTIME = (
     'game/scripts/custom_net_tables.txt',
     'game/scripts/npc/npc_abilities_custom.txt',
     'game/scripts/npc/npc_units_custom.txt',
-    'game/scripts/vscripts/addon_game_mode.lua',
-    'game/scripts/vscripts/GameMode.lua',
     'game/scripts/vscripts/lualib_bundle.lua',
-    'game/scripts/vscripts/lib/timers.lua',
-    'game/scripts/vscripts/lib/tstl-utils.lua',
-    'game/scripts/vscripts/og/catalog.lua',
-    'game/scripts/vscripts/og/schools.lua',
-    'game/scripts/vscripts/og/elements.lua',
-    'game/scripts/vscripts/og/combat.lua',
-    'game/scripts/vscripts/og/combat_core.lua',
-    'game/scripts/vscripts/og/combat_core_rules.lua',
-    'game/scripts/vscripts/og/combat_core_stats.lua',
-    'game/scripts/vscripts/og/combat_engine_modifier.lua',
-    'game/scripts/vscripts/og/combat_engine.lua',
-    'game/scripts/vscripts/og/combat_events.lua',
-    'game/scripts/vscripts/og/match.lua',
-    'game/scripts/vscripts/og/pve.lua',
-    'game/scripts/vscripts/og/wire.lua',
     'game/resource/addon_english.txt',
     'game/resource/addon_russian.txt',
     'LICENSE',
@@ -46,7 +29,7 @@ COMPILER_OUTPUT = (
     'game/panorama/scripts/custom_game/hud.vjs_c',
 )
 SOURCES = (
-    'README.md', 'package.json', 'package-lock.json',
+    'README.md', 'package.json', 'package-lock.json', 'dev/addon_game_mode.lua',
     'content/maps/open_gladiators_arena.vmap', 'mapspec/generate_arena.py',
     'content/panorama/layout/custom_game/custom_ui_manifest.xml',
     'content/panorama/layout/custom_game/hud.xml',
@@ -62,6 +45,14 @@ def checked_file(root, name):
     if path.resolve() != path or not path.is_file() or path.stat().st_size == 0:
         raise ValueError(f'Missing, empty or symbolic input: {name}')
     return path
+
+
+def runtime_files(root):
+    source = root / 'src/vscripts'
+    for path in sorted(source.rglob('*')):
+        if path.suffix not in ('.ts', '.lua') or path.name.endswith('.d.ts'):
+            continue
+        yield 'game/scripts/vscripts/' + path.relative_to(source).with_suffix('.lua').as_posix()
 
 
 def check_compiler_outputs(root):
@@ -87,7 +78,7 @@ def check_compiler_outputs(root):
 def package(root, out, workshop):
     if out.exists() or out.is_symlink():
         raise ValueError(f'Not overwriting {out}')
-    names: set[str] = set(RUNTIME)
+    names: set[str] = set(RUNTIME) | set(runtime_files(root))
     names.update(('workshop/cover.svg','workshop/cover.png','workshop/listing.md'))
 
     if workshop:
@@ -98,8 +89,8 @@ def package(root, out, workshop):
         names.update(COMPILER_OUTPUT)
     else:
         names.update(SOURCES)
-        for sub, suffixes in [('src/vscripts/og', {'.ts'}),('src/vscripts/lib',{'.ts','.lua'}),('tests',{'.lua','.cjs'}),('mapspec',{'.json','.md'}),('content/maps',{'.vmap'})]:
-            names.update(p.relative_to(root).as_posix() for p in (root/sub).glob('*') if p.suffix in suffixes)
+        for sub, suffixes in [('src/vscripts/og', {'.ts'}),('src/vscripts/lib',{'.ts','.lua'}),('tests',{'.lua','.cjs'}),('mapspec',{'.json','.md'}),('content/maps',{'.vmap'}),('content/panorama/images',{'.svg'})]:
+            names.update(p.relative_to(root).as_posix() for p in (root/sub).rglob('*') if p.suffix in suffixes)
     inputs = {n:checked_file(root,n) for n in sorted(names)}
     if not workshop:
         inputs['package_addon.py'] = Path(__file__).resolve()

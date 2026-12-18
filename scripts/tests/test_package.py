@@ -24,10 +24,12 @@ class PackageTest(unittest.TestCase):
                 self.assertIn('open_gladiators/src/vscripts/og/match.ts', z.namelist())
                 self.assertIn('open_gladiators/content/panorama/scripts/custom_game/hud.js', z.namelist())
                 self.assertIn('open_gladiators/mapspec/generate_arena.py', z.namelist())
+                self.assertIn('open_gladiators/dev/addon_game_mode.lua', z.namelist())
                 self.assertIn('open_gladiators/content/maps/open_gladiators_arena.vmap', z.namelist())
                 self.assertIn('open_gladiators/game/scripts/vscripts/og/pve.lua', z.namelist())
                 for name in ('combat_core', 'combat_events', 'combat_engine',
-                             'combat_core_stats', 'combat_core_rules', 'combat_engine_modifier'):
+                             'combat_core_stats', 'combat_core_rules', 'combat_engine_modifier',
+                             'shop', 'card_pool', 'loadout', 'runes', 'roster', 'loot', 'effects/runtime'):
                     self.assertIn(f'open_gladiators/game/scripts/vscripts/og/{name}.lua', z.namelist())
                 self.assertFalse(any('node_modules/' in name or '/reference/' in name or '.git/' in name for name in z.namelist()))
             other = Path(tmp) / 'other.zip'
