@@ -180,10 +180,13 @@ now=62;think()
 assert(tables.state.players[5].opponent>=-1)
 now=62.25;think()
 assert(live[7] and live[7].fighters[5].maxHp>0)
+assert(live[7].fighters[5].attributes.maxMana>=0 and live[7].fighters[5].damageMix.magical>=0)
+assert(tables.state.arenas[1] and type(tables.state.arenas[1].x)=='number' and type(tables.state.arenas[1].y)=='number')
 assert(tables.state.phase=='battle' and preview.removed and cameras[7]~=preview,'battle camera frees the preview and targets the arena')
 for i=1,10000 do now=now+0.25; if not think() then break end end
 assert(winner and tables.state.phase=='finished' and spawned>16 and spawned==removed and peak<=32, string.format('winner=%s phase=%s round=%d spawned=%d removed=%d peak=%d',tostring(winner),tables.state.phase,tables.state.round,spawned,removed,peak))
 assert(private[7].build[offer.key] and next(private[7].ledger))
+assert(private[7].finalStats.damage>=0 and private[7].finalStats.damageMix.physical>=0)
 local ranks={}
 for _,row in pairs(tables.state.players) do
     assert(row.rank and not ranks[row.rank] and row.build and row.gold and not row.offers and not row.choice and not row.ledger and not row.seq)

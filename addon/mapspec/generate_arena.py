@@ -11,7 +11,15 @@ WALKABLE = 'materials/dev/reflectivity_50.vmat'
 WALL = 'materials/dev/dev_measuregeneric01b.vmat'
 STONE = 'materials/models/props_stone/colosseum_wall/wall_stones001.vmat'
 STONE_TILE = 'materials/models/props_stone/colosseum_wall/wall_bricks001.vmat'
-DECK = 'materials/models/props_garden/bad_stonefloor001.vmat'
+DECK = 'materials/stone/stone_tile005simple.vmat'
+TRIM = 'materials/stone/tile_stone_000_50.vmat'
+IVORY = (255, 242, 219, 255)
+BRASS = (223, 173, 101, 255)
+LAPIS = (110, 165, 217, 255)
+OUTER_RIM_HEIGHT = 720
+TEMPLE = 'maps/jungle_assets/temple'
+GARDEN = 'models/props_garden'
+STRUCTURES = 'models/props_structures'
 
 COLUMN = 'models/props_stone/column/colosseum_column001.vmdl'
 SURROUND = (-9100, -7300, 9100, 7900)
@@ -83,7 +91,7 @@ class Map:
         return self.element('CDmePolygonMeshDataArray', ('size', 'int', size),
                             ('streams', 'element_array', data))
 
-    def box(self, lo, hi, walkable=False, material=WALL, physics='default', origin=(0, 0, 0), yaw=0):
+    def box(self, lo, hi, walkable=False, material=WALL, physics='default', origin=(0, 0, 0), yaw=0, tint=(255, 255, 255, 255)):
         x, y, z = lo
         X, Y, Z = hi
         vertices = [(x,y,z), (X,y,z), (X,Y,z), (x,Y,z), (x,y,Z), (X,y,Z), (X,Y,Z), (x,Y,Z)]
@@ -137,7 +145,7 @@ class Map:
                                 ('subdivisionLevels', 'int_array', [0] * 8), ('streams', 'element_array', ()))))
         return self.node('CMapMesh', [('meshData', 'element', mesh), ('physicsType', 'string', physics),
                                      ('bakelighting', 'bool', 1), ('renderAmt', 'int', 255),
-                                     ('tintColor', 'color', (255, 255, 255, 255))], origin, (0, yaw, 0))
+                                     ('tintColor', 'color', tint)], origin, (0, yaw, 0))
 
     def platform(self, bounds):
         x, y, X, Y = bounds
@@ -152,10 +160,18 @@ class Map:
         def prop(model, position, yaw=0):
             return self.entity('prop_dynamic', position, (0, yaw, 0), model=model, solid=0)
 
-        detail = [self.box((x,y,96), (X,Y,98), material=DECK, physics='none')]
+        detail = [self.box((x,y,96), (X,Y,98), material=DECK, physics='none', tint=IVORY)]
+        bands = ((x+50,y+50,X-50,y+86), (x+50,Y-86,X-50,Y-50),
+                 (x+50,y+86,x+86,Y-86), (X-86,y+86,X-50,Y-86))
+        for a,b,c,d in bands:
+            detail.append(self.box((a,b,98),(c,d,100), material=TRIM, physics='none', tint=LAPIS))
+        for px in (x+145,X-145):
+            detail.append(prop(f'{GARDEN}/good_trim001.vmdl',(px,Y+64,353)))
+            detail.append(prop(f'{STRUCTURES}/urn002.vmdl',(px,Y+125,248)))
+        detail.append(prop(f'{TEMPLE}/temple_entrance_01.vmdl',(cx,Y+330,64)))
         for n in range(3):
             detail.append(self.box((x-125+n*25,Y+64+n*85,64),
-                                   (X+125-n*25,Y+149+n*85,247+n*65), material=STONE))
+                                   (X+125-n*25,Y+149+n*85,247+n*65), material=DECK, tint=IVORY))
         for px in (x+175,cx-290,cx+290,X-175):
             detail.append(prop(COLUMN,(px,Y+105,249)))
         for px in (x-38,X+38):
@@ -168,7 +184,7 @@ class Map:
             detail.append(prop('models/props_structures/bad_column_torch.vmdl',(px,Y-14,96),-90))
             detail.append(self.entity('info_particle_system',(px,Y-14,264),
                                       effect_name='particles/world_environmental_fx/fire_torch.vpcf',start_active=1))
-        detail.append(self.box((cx-127,Y+90,96), (cx+127,Y+285,413), material=STONE))
+        detail.append(self.box((cx-127,Y+90,96), (cx+127,Y+285,413), material=TRIM, tint=BRASS))
         detail.append(prop('models/props_structures/crystal001.vmdl',(cx,Y+178,428)))
         return detail
 
@@ -189,11 +205,17 @@ class Map:
             for px in range(max(x,outer[0])+700, min(X,outer[2]), 1900):
                 stone.append(self.entity('prop_dynamic', (px, max(y,outer[3])-420, peek+256), (0, 180, 0),
                                          model=COLUMN, solid=0))
-        rim = 3600
-        stone.extend((self.box((x,y,64), (X,y+rim,1800), material=STONE),
-                      self.box((x,Y-rim,64), (X,Y,1800), material=STONE),
-                      self.box((x,y,64), (x+rim,Y,1800), material=STONE),
-                      self.box((X-rim,y,64), (X,Y,1800), material=STONE)))
+        for side in (-1,1):
+            for py in (-5050,-1150,2650,6460):
+                stone.append(self.entity('prop_dynamic',(side*6850,py,94),model='models/props_tree/olive/tree_oldolive.vmdl',solid=0))
+                stone.append(self.entity('prop_dynamic',(side*6730,py+190,94),model=f'{GARDEN}/hedges_garden001.vmdl',solid=0))
+            stone.append(self.entity('prop_dynamic',(side*1520,4400,94),model=f'{STRUCTURES}/classical_fountain001_ivy.vmdl',solid=0))
+            stone.append(self.entity('prop_dynamic',(side*1820,4860,94),model='models/props_nature/flowers001.vmdl',solid=0))
+        rim = 2000
+        stone.extend((self.box((x,y,64), (X,y+rim,OUTER_RIM_HEIGHT), material=DECK, tint=IVORY),
+                      self.box((x,Y-rim,64), (X,Y,OUTER_RIM_HEIGHT), material=DECK, tint=IVORY),
+                      self.box((x,y,64), (x+rim,Y,OUTER_RIM_HEIGHT), material=DECK, tint=IVORY),
+                      self.box((X-rim,y,64), (X,Y,OUTER_RIM_HEIGHT), material=DECK, tint=IVORY)))
         return stone
 
 
@@ -214,8 +236,8 @@ def generate(spec):
         children.append(doc.entity('info_player_start_dota', (lx + dx, ly + dy, lz),
                                    (0, 90 if dy < 0 else 270, 0), teamnumber=team, team_slot=0, Disabled=0))
     children.append(doc.entity('env_global_light', (lx, ly, 768), (45, 20, 180),
-                               color='255 245 228', lightscale=1, ambientcolor1='135 153 176',
-                               ambientscale1=1, enableshadows=1))
+                               color='255 246 230', lightscale=1.36, ambientcolor1='182 195 221',
+                               ambientscale1=1.62, enableshadows=1))
     root = doc.element('CMapRootElement', ('isprefab', 'bool', 0),
                        ('editorversion', 'int', 400), ('editorbuild', 'int', 8600),
                        ('world', 'element', doc.entity('worldspawn', children=children)),

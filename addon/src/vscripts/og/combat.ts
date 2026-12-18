@@ -167,15 +167,33 @@ export class Combat {
         const unit = (e.duel.a === id ? e.a : e.b).unit;
         if (member(unit)?.duel !== e.engine || !unit.IsAlive()) return;
         const entity = unit.entindex();
-        const archived = this.matchStats.players[id]?.total;
         const current = e.engine.core.stats.actors[entity]?.total;
-        const total = (key: 'procs' | 'damage' | 'taken' | 'healed' | 'absorbed') =>
-            (archived?.[key] ?? 0) + (current?.[key] ?? 0);
-        return {
-            hp:unit.GetHealth(), maxHp:unit.GetMaxHealth(), shield:e.engine.core.shieldTotal(entity),
-            effects:e.engine.effects.ids(unit), procs:total('procs'), damage:total('damage'),
-            taken:total('taken'), healing:total('healed'), absorbed:total('absorbed'),
+        const core=e.engine.core;
+        const attributes:OgAttributes={
+            mana:unit.GetMana(),maxMana:unit.GetMaxMana(),
+            attack:typeof unit.GetAttackDamage==='function' ? unit.GetAttackDamage() : undefined,
+            attackSpeed:typeof unit.GetAttacksPerSecond==='function' ? unit.GetAttacksPerSecond(false) : undefined,
+            armor:typeof unit.GetPhysicalArmorValue==='function' ? unit.GetPhysicalArmorValue(false) : undefined,
+            baseMagicResist:typeof unit.GetBaseMagicalResistanceValue==='function' ? unit.GetBaseMagicalResistanceValue() : undefined,
+            crit:core.value(entity,'critChance',0),evasion:core.value(entity,'evasion',0),lifesteal:core.value(entity,'lifesteal',0),
         };
+        return {
+            ...this.totals(id,current), attributes,hp:unit.GetHealth(), maxHp:unit.GetMaxHealth(),
+            shield:e.engine.core.shieldTotal(entity),effects:e.engine.effects.ids(unit),
+        };
+    }
+
+    public totals(id:number,current?:MatchStats['players'][number]['total']):OgBattleTotals {
+        const archived=this.matchStats.players[id]?.total;
+        const total=(key:keyof NonNullable<typeof current>)=>(archived?.[key] ?? 0)+(current?.[key] ?? 0);
+        return {damageMix:{physical:total('physical'),magical:total('magical'),pure:total('pure'),
+            ability:total('ability'),item:total('item'),summon:total('summon')},
+            procs:total('procs'),damage:total('damage'),taken:total('taken'),healing:total('healed'),absorbed:total('absorbed')};
+    }
+
+    public cameraViews():OgArenaView[] {
+        return this.encounters.map(({duel,a,b})=>({a:duel.a,b:duel.b ?? -1,
+            x:(a.spawn.x+b.spawn.x)/2,y:(a.spawn.y+b.spawn.y)/2,z:(a.spawn.z+b.spawn.z)/2}));
     }
 
     public camera(id: number): CDOTA_BaseNPC | undefined {

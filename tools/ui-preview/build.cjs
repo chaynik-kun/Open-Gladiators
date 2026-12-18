@@ -14,6 +14,7 @@ function load(name) {
 }
 const {gear,artifacts,profiles}=load('./loot');
 const {heroes,rules}=load('./catalog');
+const {directions}=load('./rune_cards');
 const {craftTriggers,craftOps,craft}=load('./p5');
 const {schedule,potentialLoss}=load('./schedule');
 const recipes={};
@@ -24,7 +25,10 @@ for (const t of craftTriggers) for (const op of craftOps) {
 }
 const losses=Array.from({length:101},(_,round)=>potentialLoss(round));
 const crests=Object.fromEntries([...new Set(heroes.map(h=>h.school))].map(k=>[k,read('../../addon/content/panorama/images/custom_game/'+k+'.svg')]));
-const data={crests,heroes,gear,artifacts,profiles,recipes,craftTriggers,craftOps,schedule,losses,rules};
+const labels=Object.fromEntries([['ru','russian'],['en','english']].map(([key,lang])=>[key,Object.fromEntries(
+  [...read('../../addon/game/resource/addon_'+lang+'.txt').matchAll(/"og_direction_(\w+)"\s+"([^"]+)"/g)].map(([,id,title])=>[id,title])
+)]));
+const data={crests,heroes,gear,artifacts,profiles,recipes,craftTriggers,craftOps,schedule,losses,rules,directions,labels,temple:read('temple.svg')};
 const json=JSON.stringify(data,(key,value)=>key==='runes'?undefined:value).replace(/</g,'\\u003c');
 console.log(`Preview: ${heroes.length} profiles, ${gear.length} gear, ${artifacts.length} artifacts, ${Object.keys(recipes).length} recipes`);
 fs.writeFileSync(path.join(__dirname,'index.html'),`<!doctype html>

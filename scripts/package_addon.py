@@ -11,6 +11,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PREFIX = 'open_gladiators/'
+LOCALIZATION = {
+    f'game/panorama/localization/addon_{lang}.txt': f'game/resource/addon_{lang}.txt'
+    for lang in ('english', 'russian')
+}
 RUNTIME = (
     'game/addoninfo.txt',
     'game/scripts/custom_net_tables.txt',
@@ -92,6 +96,7 @@ def package(root, out, workshop):
         for sub, suffixes in [('src/vscripts/og', {'.ts'}),('src/vscripts/lib',{'.ts','.lua'}),('tests',{'.lua','.cjs'}),('mapspec',{'.json','.md'}),('content/maps',{'.vmap'}),('content/panorama/images',{'.svg'})]:
             names.update(p.relative_to(root).as_posix() for p in (root/sub).rglob('*') if p.suffix in suffixes)
     inputs = {n:checked_file(root,n) for n in sorted(names)}
+    inputs.update({target: inputs[source] for target, source in LOCALIZATION.items()})
     if not workshop:
         inputs['package_addon.py'] = Path(__file__).resolve()
     mode = inputs['game/addoninfo.txt'].read_text(encoding='utf-8-sig')

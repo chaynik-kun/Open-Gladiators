@@ -1,7 +1,7 @@
 import { School, schools } from './catalog';
 import type { Core } from './combat_core';
 
-const thresholdBonus = {
+export const thresholdBonus = {
     ember: {stat:'attackDamage', value:3}, tide: {stat:'healAmp', value:0.05},
     storm: {stat:'moveSpeed', value:5}, stone: {stat:'maxHealth', value:25},
 };

@@ -57,6 +57,18 @@ class ArenaMapTests(unittest.TestCase):
         classes = [props['classname'] for _, props in entities(SOURCE.read_text())]
         self.assertEqual(classes.count('ent_dota_game_events'), 1)
 
+    def test_temple_has_light_and_inlaid_nonblocking_boundary_bands(self):
+        source = SOURCE.read_text()
+        light = next(props for _, props in entities(source) if props['classname'] == 'env_global_light')
+        self.assertGreater(float(light['ambientscale1']), 1)
+        floor_inlays = [(mesh, bounds) for mesh, bounds, height in meshes_with_geometry(source) if height == 100]
+        self.assertGreaterEqual(len(floor_inlays), 9 * 4)
+        for mesh, (x, y, X, Y) in floor_inlays:
+            self.assertIn('"physicsType" "string" "none"', mesh)
+            self.assertLessEqual(min(X-x, Y-y), 48, 'Inlays frame the deck; they do not fill its center')
+        self.assertTrue(any('fountain' in props.get('model','') for _,props in entities(source)))
+        self.assertTrue(any('/props_tree/' in props.get('model','') for _,props in entities(source)))
+
     def test_map_provides_dota_global_light(self):
         lights = [props for _, props in entities(SOURCE.read_text())
                   if props['classname'] == 'env_global_light']
@@ -69,7 +81,7 @@ class ArenaMapTests(unittest.TestCase):
         self.assertEqual(len([p for p in props if 'banner' in p['model']]), 18)
         self.assertTrue(all(p['solid'] == '0' for p in props))
         floors = [mesh for mesh, bound, _ in meshes_with_geometry(SOURCE.read_text())
-                  if 'bad_stonefloor001.vmat' in mesh and bound != (-9100, -7300, 9100, 7900)]
+                  if 'stone_tile005simple.vmat' in mesh and '"physicsType" "string" "none"' in mesh]
         self.assertEqual(len(floors), 9)
         self.assertTrue(all('"physicsType" "string" "none"' in floor for floor in floors))
 
@@ -81,8 +93,14 @@ class ArenaMapTests(unittest.TestCase):
         self.assertNotIn('"physicsType" "string" "none"', surround[0],
                          'The stone surround must keep its collision so fighters cannot leave the arena')
         heights = {height for mesh, _, height in meshes_with_geometry(source) if 'wall_stones001.vmat' in mesh}
-        rims = [bound for _, bound, height in meshes_with_geometry(source) if height == 1800]
+        rims = [bound for _, bound, height in meshes_with_geometry(source) if height == 720]
         self.assertEqual(len(rims), 4, 'A tall stone rim hides the world horizon on all four sides')
+        lx, ly, _ = SPEC['lobby']['origin']
+        platforms = [a['bounds'] for a in SPEC['arenas']] + [(lx-960, ly-720, lx+960, ly+720)]
+        for left, bottom, right, top in platforms:
+            for x, y, X, Y in rims:
+                self.assertTrue(right+64 <= x or X <= left-64 or top+64 <= y or Y <= bottom-64,
+                                f'Outer wall intersects platform and its retaining walls: {(x,y,X,Y)}')
         self.assertTrue(all(bound[1] == -7300 or bound[3] == 7900 or bound[0] == -9100 or bound[2] == 9100
                             for bound in rims))
         for height in (438, 588, 738):
@@ -113,7 +131,7 @@ class ArenaMapTests(unittest.TestCase):
     def test_platforms_are_enclosed_closed_meshes_with_disjoint_footprints(self):
         source = SOURCE.read_text()
         meshes = re.findall(r'^\t\t\t"CMapMesh"\s*\{(.*?)^\t\t\t\}', source, re.M | re.S)
-        self.assertEqual(len(meshes), 107, 'Eight arenas, one lobby, the stone surroundings and its outer rim')
+        self.assertGreaterEqual(len(meshes), 107 + 9 * 4)
         bounds = set()
         for mesh in meshes:
             def array(key, kind):

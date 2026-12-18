@@ -13,7 +13,7 @@ import zlib
 from contextlib import contextmanager
 from pathlib import Path, PurePosixPath
 
-from scripts.package_addon import (COMPILER_OUTPUT, ROOT, RUNTIME, SOURCES, checked_file,
+from scripts.package_addon import (COMPILER_OUTPUT, LOCALIZATION, ROOT, RUNTIME, SOURCES, checked_file,
                                    check_compiler_outputs, runtime_files)
 
 
@@ -89,6 +89,9 @@ def verify_runtime(stage):
     for name in sorted(files):
         if name.startswith('game/'):
             checked_file(stage.parent, name)
+    for target, source in LOCALIZATION.items():
+        if checked_file(stage.parent, target).read_bytes() != checked_file(stage.parent, source).read_bytes():
+            raise ValueError(f'Localization mismatch: {target}')
 
 
 def unpack_runtime(archive, stage):
@@ -221,6 +224,10 @@ def build(dota, archive, log, lab=False):
                 target = stage / path
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(checked_file(addon, path), target)
+        for path, source in LOCALIZATION.items():
+            target = stage / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(stage / source, target)
         if lab:
             shutil.copyfile(addon / 'dev/addon_game_mode.lua', stage / 'game/scripts/vscripts/addon_game_mode.lua')
             (stage / 'game' / LAB_MARKER).write_text('Tools-only\n', encoding='utf-8')

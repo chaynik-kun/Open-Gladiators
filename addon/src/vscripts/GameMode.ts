@@ -1,9 +1,11 @@
 import { reloadable } from './lib/tstl-utils';
-import { card, heroes, rules } from './og/catalog';
+import { card, heroes, rules, schools } from './og/catalog';
+import { directions } from './og/rune_cards';
+import { thresholdBonus } from './og/thresholds';
 import { artifacts, gear, profiles } from './og/loot';
 import { craft, craftTriggers, craftOps, Reward } from './og/p5';
 import { potentialLoss, schedule } from './og/schedule';
-import { removeActor } from './og/appearance';
+import { look, removeActor } from './og/appearance';
 import { Combat } from './og/combat';
 import { EngineDuel } from './og/combat_engine';
 import { Match, Seat } from './og/match';
@@ -34,7 +36,7 @@ function publishCatalogue():void {
         if (!profile) continue;
         const {en,ru,passive,ultimate,talents}=profile;
         CustomNetTables.SetTableValue('og_match',`profile_${hero.id}`,{
-            en,ru,passive:rewardView(passive),ultimate:rewardView(ultimate),talents:indexed(talents.map(rewardView))
+            en,ru,portrait:look(hero.id)?.portrait,passive:rewardView(passive),ultimate:rewardView(ultimate),talents:indexed(talents.map(rewardView))
         });
     }
     const recipes:Record<string,OgRune>={};
@@ -45,7 +47,9 @@ function publishCatalogue():void {
     }
     CustomNetTables.SetTableValue('og_match','catalogue',{
         heroes:indexed(heroes),pages,triggers:indexed(craftTriggers),operations:indexed(craftOps),recipes,
-        thresholds:indexed(rules.thresholds),craftRound:schedule.craft,talentLevel:schedule.talentLevel
+        thresholds:indexed(rules.thresholds),craftRound:schedule.craft,talentLevel:schedule.talentLevel,
+        schools:indexed(schools),directions:indexed(directions),pve:indexed([...schedule.neutrals,schedule.boss]),
+        boss:schedule.boss,schoolBonuses:thresholdBonus,buildLimit:rules.buildLimit
     });
 }
 function rollPrice(p:Seat):number { return p.freeRolls>0 ? 0 : Math.max(0,rules.reroll-p.discount); }
@@ -235,7 +239,7 @@ export class GameMode {
         if (id === undefined) return;
         const preview=this.previews[p.id];
         if (fight || this.match.winner !== undefined) {
-            PlayerResource.SetCameraTarget(id,fight ? this.combat.camera(p.id) : undefined);
+            PlayerResource.SetCameraTarget(id,undefined);
             if (preview) removeActor(preview.unit);
             delete this.previews[p.id];
             return;
@@ -282,13 +286,24 @@ export class GameMode {
 
     private publish(): void {
         const payload: OgPublic = {phase:this.blocked ? 'blocked' : this.match.phase,round:this.match.round,ends:this.until,winner:this.match.winner??-1,players:{},active:{}};
+        if (payload.phase==='battle') payload.arenas=indexed(this.combat.cameraViews());
         for (const school of this.match.active) payload.active[school]=1;
         const risk=this.match.phase==='prepare' || this.match.phase==='battle' ? potentialLoss(this.match.round) : 0;
         this.match.standings().forEach((p,i)=>{
             const opponent=this.opponent(p.id);
             const build:Record<string,number>={};
             for (const key of Object.keys(p.build)) build[key]=p.build[key]!;
-            payload.players[p.id+1]={...loadoutView(p),rank:i+1,opponent,strategy:p.bot?p.strategy:'',
+            const pid=this.controllers[p.id];
+            const name=pid!==undefined && typeof PlayerResource.GetPlayerName==='function' ? PlayerResource.GetPlayerName(pid) : undefined;
+            let streak=0;
+            for (let j=this.match.history.length-1;j>=0;j--) {
+                const result=this.match.history[j];
+                if (result.a!==p.id && result.b!==p.id) continue;
+                const won=result.victor===p.id;
+                if ((streak>0 && !won) || (streak<0 && won)) break;
+                streak+=won ? 1 : -1;
+            }
+            payload.players[p.id+1]={...loadoutView(p),name,streak,rank:i+1,opponent,strategy:p.bot?p.strategy:'',
                 id:p.id,hero:p.hero,hp:p.hp,wins:p.wins,losses:p.losses,bot:p.bot?1:0,connected:p.connected?1:0,
                 gold:p.economy.balance(),ready:p.ready?1:0,level:p.progression.gladiatorLevel,build,
                 loss:p.hp<=0 || (this.match.phase==='battle' && opponent===-2) ? 0 : risk};
@@ -313,6 +328,7 @@ export class GameMode {
         this.versions[id]=version;
         const payload: OgPrivate = {
             ...loadoutView(p),round:this.match.round,ready:p.ready?1:0,
+            finalStats:this.match.phase==='finished' ? this.combat?.totals(p.id) : undefined,
             choice:p.choice ? {...p.choice,options:indexed(p.choice.options)} : undefined,
             id,hero:p.hero,gold:p.economy.balance(),seq:p.seq,rev:p.rev,altar:p.altar??'',version,ledger:{},
             bank:p.economy.preview(),locked:p.shop.locked ? 1 : 0,progression:p.progression,
@@ -322,8 +338,9 @@ export class GameMode {
         p.offers.forEach((key,i)=>{
             const c=card(key);
             if (c) {
-                const {tags,maxLevel,price,rarity,school,kind,effect,value,cooldown,mana,range,descriptionToken,icon}=c;
-                payload.offers[i+1]={key,tags:indexed(tags),maxLevel,price,rarity,school,kind,effect,value,cooldown,mana,range,descriptionToken,icon};
+                const {tags,maxLevel,price,rarity,school,kind,effect,value,cooldown,mana,range,descriptionToken,icon,direction,scalePerRank}=c;
+                payload.offers[i+1]={key,tags:indexed(tags),maxLevel,price,rarity,school,kind,effect,value,cooldown,mana,range,descriptionToken,icon,direction,
+                    growth:effect!=='native' ? scalePerRank : undefined};
             }
         });
         for (const key of Object.keys(p.build)) {

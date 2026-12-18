@@ -21,6 +21,11 @@ class PackageTest(unittest.TestCase):
             with zipfile.ZipFile(out) as z:
                 self.assertIsNone(z.testzip())
                 self.assertIn('open_gladiators/game/addoninfo.txt', z.namelist())
+                for language in ('english', 'russian'):
+                    name = f'addon_{language}.txt'
+                    resource = z.read(f'open_gladiators/game/resource/{name}')
+                    self.assertIn(b'"addon_game_name" "Open Gladiators"', resource)
+                    self.assertEqual(z.read(f'open_gladiators/game/panorama/localization/{name}'), resource)
                 self.assertIn('open_gladiators/src/vscripts/og/match.ts', z.namelist())
                 self.assertIn('open_gladiators/content/panorama/scripts/custom_game/hud.js', z.namelist())
                 self.assertIn('open_gladiators/mapspec/generate_arena.py', z.namelist())

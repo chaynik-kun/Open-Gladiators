@@ -12,6 +12,7 @@ local parts={}
 local u={SetModel=function(self,m) self.model=m end,SetOriginalModel=function() end,IsNull=function() return false end}
 function SpawnEntityFromTableSynchronous(kind, kv)
     assert(kind=='prop_dynamic' and kv.model:match('%.vmdl$') and kv.solid==0)
+    assert(kv.DefaultAnim==nil, 'Bone-merged equipment must not request its own idle sequence')
     local part={FollowEntity=function(self,parent,merge) assert(parent==u and merge);self.linked=true end,
         IsNull=function(self) return self.removed==true end}
     parts[#parts+1]=part

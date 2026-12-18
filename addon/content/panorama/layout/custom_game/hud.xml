@@ -2,45 +2,62 @@
     <scripts><include src="file://{resources}/scripts/custom_game/hud.js" /></scripts>
     <styles><include src="file://{resources}/styles/custom_game/hud.css" /></styles>
     <Panel class="OgHud" hittest="false">
-        <Panel class="OgHeader" hittest="false">
-            <Label id="OgRound" />
-            <Label id="OgClock" />
-            <Label id="OgPhase" />
+        <Panel class="OgCrown" hittest="false">
+            <Panel class="OgHeader" hittest="false">
+                <Label id="OgRound" />
+                <Label id="OgClock" />
+                <Label id="OgPhase" />
+            </Panel>
+            <Label id="OgEncounter" hittest="false" />
+            <Label id="OgStatus" hittest="false" />
         </Panel>
-        <Label id="OgStatus" hittest="false" />
         <Label id="OgFight" hittest="false" />
-        <Panel class="OgScore" hittest="false">
+        <Panel class="OgScore OgMetal" hittest="false">
             <Label class="OgHeading" text="#og_players" />
             <Panel id="OgPlayers" class="OgColumn" hittest="false" />
-            <Button class="OgButton" onactivate="OgToggleHistory()"><Label text="#og_toggle_history" /></Button>
-            <Panel id="OgTools" class="OgFlow" />
+            <Panel class="OgRail" hittest="false">
+                <Button class="OgButton" onactivate="OgToggleHistory()"><Label text="#og_toggle_history" /></Button>
+                <Panel id="OgTools" class="OgFlow" />
+            </Panel>
             <Panel id="OgHistory" class="OgColumn" hittest="false" />
+            <Panel id="OgBattleReport" class="OgColumn" hittest="false">
+                <Label class="OgHeading" text="#og_battle_report" />
+                <Label id="OgStats" />
+                <Panel id="OgDamageMix" class="OgColumn" hittest="false" />
+            </Panel>
         </Panel>
         <Panel class="OgConsole" hittest="false">
             <Label id="OgTooltip" hittest="false" />
             <Label id="OgPrompt" hittest="false" />
             <Panel id="OgOffers" class="OgFlow" hittest="false" />
             <Panel id="OgActions" class="OgFlow" hittest="false" />
-            <Button id="OgShopToggle" class="OgButton OgShopToggle"><Label id="OgShopToggleLabel" text="#og_shop_open" /></Button>
-        </Panel>
-        <Panel class="OgElements" hittest="false">
-            <Label class="OgHeading" text="#og_altar" />
-            <Panel id="OgSchools" class="OgColumn" hittest="false" />
-            <Label id="OgStats" />
-        </Panel>
-        <Panel class="OgLoadout" hittest="false">
-            <Panel class="OgLoadoutHeader" hittest="false">
-                <Panel id="OgPortrait" hittest="false" />
-                <Panel class="OgColumn" hittest="false">
-                    <Label id="OgIdentity" />
-                    <Label id="OgGold" />
-                </Panel>
+            <Panel id="OgDock" class="OgMetal" hittest="false">
+                <Label id="OgGold" />
+                <Button id="OgShopToggle" class="OgButton OgShopToggle"><Label id="OgShopToggleLabel" text="#og_shop_open" /></Button>
+                <Panel id="OgDockActions" class="OgFlow" />
             </Panel>
-            <Panel id="OgProfile" class="OgColumn" />
-            <Panel id="OgBuild" />
-            <Panel id="OgLedger" class="OgColumn" />
         </Panel>
-        <Panel id="OgBook" class="OgColumn">
+        <Panel class="OgRight" hittest="false">
+            <Panel class="OgElements OgMetal" hittest="false">
+                <Label class="OgHeading" text="#og_altar" />
+                <Panel id="OgSchools" class="OgColumn" hittest="false" />
+                <Panel id="OgDirections" class="OgFlow" hittest="false" />
+            </Panel>
+            <Panel class="OgLoadout OgMetal" hittest="false">
+                <Panel class="OgLoadoutHeader" hittest="false">
+                    <Panel id="OgPortrait" hittest="false" />
+                    <Panel class="OgColumn" hittest="false">
+                        <Label class="OgEyebrow" text="#og_gladiator" />
+                        <Label id="OgIdentity" />
+                    </Panel>
+                </Panel>
+                <Label id="OgLiveProfile" />
+                <Panel id="OgProfile" class="OgColumn" />
+                <Panel id="OgBuild" />
+                <Panel id="OgLedger" class="OgColumn" />
+            </Panel>
+        </Panel>
+        <Panel id="OgBook" class="OgColumn OgMetal">
             <Panel id="OgBookNav" class="OgFlow" />
             <Panel id="OgBookBody" class="OgFlow" />
         </Panel>

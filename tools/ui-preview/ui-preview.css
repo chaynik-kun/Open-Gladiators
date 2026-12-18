@@ -1,48 +1,85 @@
-* {box-sizing:border-box}
-:root {color-scheme:dark; font:15px/1.4 "Segoe UI",sans-serif; background:#090f10; color:#ede8d9; --gold:#efce8f; --line:#6f6347; --panel:#101e20f5}
-body {margin:12px}
-nav,header,.offers,.steps,.bar,.rewards {display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-nav {font-size:13px;margin-bottom:12px}
-label,small,code {color:#b2c4bb}
-button,select {font:inherit;padding:6px 10px;color:inherit;border:1px solid #74694e;background:#213a36;border-radius:2px;cursor:pointer}
-button:disabled {opacity:.5;cursor:default}
-button:enabled:hover,:focus-visible {outline:2px solid var(--gold);outline-offset:1px;background:#35574d;color:#fff6dc}
-.warn,[aria-pressed=true] {color:#ffa697;border-color:currentColor}
-b,h3,.active {color:var(--gold)}
-.frame,pre {overflow:auto}
-section {display:flex;flex-direction:column;min-width:1000px;height:max(720px,85vh);background:radial-gradient(ellipse,#213a36,#0a1416 72%);border:1px solid var(--line);margin:auto}
-header {padding:10px 16px;background:#0b1718;gap:18px;border-bottom:1px solid var(--line)}
-output {flex:1;color:#91d9c9}
-.arena {flex:1;min-height:0;display:grid;grid-template-columns:clamp(220px,20%,320px) 1fr clamp(235px,21%,340px);padding:12px;gap:14px;background:repeating-radial-gradient(circle at 50% 40%,transparent 0 84px,#e2ca8710 85px 86px)}
-aside,article,.book {padding:12px;background:var(--panel);border:1px solid var(--line);border-top:2px solid #c4a062}
-aside {overflow:auto;scrollbar-width:thin;font-size:14px}
-h3 {margin:6px 0;font:19px Georgia,serif}
-.roster {align-self:start;max-height:100%}
-.roster button {width:100%;display:flex;align-items:center;gap:9px;margin:4px 0;text-align:left;padding:8px 5px;background:#182b2b;border-color:#394840}
-.roster button:first-of-type {border-color:var(--gold);background:#304338}
-.roster small {color:#d9c497}
-.helm,.helm svg {width:36px;height:36px;display:inline-block;vertical-align:middle;flex-shrink:0;pointer-events:none}
-.right,.center {display:flex;flex-direction:column;min-height:0;min-width:0}
-.right {justify-content:space-between}
-.profile {border-top:1px solid var(--line);margin-top:12px;padding-top:5px;line-height:1.6}
-.school {margin-top:8px}
-.steps {gap:4px;margin:5px 0;color:#aab9ad}
-.steps span {text-align:center;flex:1;background:#233637}
-.steps .active {background:#554631}
-.bar {justify-content:center}
-.field {flex:1;min-height:0;overflow:auto;padding:10px 0}
-.book {padding:18px;border-bottom:2px solid var(--gold)}
-.book button,.pick button {margin:3px}
-.book button[data-action=close] {float:right}
-.book h3 {margin:14px 0 8px}
-.book li {border-top:1px solid #405045;padding:7px}
-.pick {display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr))}
-.rewards {align-items:stretch;margin-top:14px}
-.rewards button {flex:1 1 160px;text-align:left;line-height:1.55}
-footer {background:#0b1718;border:1px solid var(--line)}
-.offers {padding:10px;align-items:stretch}
-article {flex:1 1 120px;display:grid;gap:6px;background:linear-gradient(#254039,#0c181a)}
-strong {font:19px Georgia,serif}
-article button,button[data-action^="craft:"] {background:#ebca8c;color:#151e28;font-weight:600;align-self:end}
-details {margin:10px 0}
-summary {cursor:pointer}
+*{box-sizing:border-box}
+:root{color-scheme:dark;font:14px/1.35 "Segoe UI",sans-serif;background:#0a1321;color:#f1e7d4;--gold:#e9c78e;--muted:#a9bed1;--brass:#8e6d44;--edge:#425972;--navy:#0c1727ed;--common:#88b9f4;--epic:#c6a0fa;--legendary:#ffc574;--shadow:0 6px 21px #07111c7a}
+body{margin:10px}
+nav,header,.bar,.rewards,.dock{display:flex;gap:7px;align-items:center;flex-wrap:wrap}
+nav{font-size:12px;margin:0 0 9px;padding:7px 10px;background:#111f32;border:1px solid #263c55}
+nav>b{font-family:Georgia,serif;letter-spacing:.035em;margin-right:8px}
+label,small,code{color:var(--muted)}
+button,select{font:inherit;padding:5px 8px;color:#f4ead7;border:1px solid var(--brass);border-bottom-color:#563e2c;background:#1a304a;border-radius:2px;cursor:pointer}
+button{transition:background .15s,border-color .15s,color .15s}
+button:disabled{opacity:.55;cursor:default}
+button:enabled:hover,:focus-visible{outline:2px solid var(--gold);outline-offset:1px;background:#344d69;color:#fff4db}
+.warn,[aria-pressed=true]{color:#ffa697;border-color:currentColor}
+b,h3,.active{color:var(--gold)}
+.frame,pre{overflow:auto}
+section{position:relative;display:flex;flex-direction:column;min-width:660px;height:max(520px,calc(100dvh - 112px));margin:auto;background:#18283d;border:1px solid var(--brass);isolation:isolate;overflow:hidden}
+.crown{position:relative;z-index:2;display:grid;grid-template-columns:1fr minmax(210px,auto) 1fr;padding:8px 12px;border-bottom:1px solid #ba9562;background:#101b2af0}
+.brand{font-family:Georgia,serif;font-size:12px;line-height:1.04;letter-spacing:.18em;color:#e3c18f;justify-self:start;border-left:3px solid #b68b58;padding-left:9px}
+.round{display:grid;grid-template-columns:auto auto;align-items:baseline;column-gap:9px;justify-content:center;text-align:center}
+.round small{text-transform:uppercase;letter-spacing:.11em}
+.round b{font:24px/1 Georgia,serif;grid-row:1;grid-column:1}
+.round span{grid-column:span 2;color:#d9cdb7;font-size:12px;margin-top:3px}
+output{justify-self:end;text-align:right;color:#c5edcd;font-size:13px}
+.arena{position:relative;flex:1;min-height:0;display:grid;grid-template-columns:clamp(135px,20%,284px) minmax(0,1fr) clamp(155px,21%,310px);padding:11px;gap:11px;isolation:isolate}
+.temple{position:absolute;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
+aside,article,.book,.pick{padding:10px;background:var(--navy);border:1px solid var(--brass);border-top:2px solid var(--gold);box-shadow:var(--shadow)}
+aside{overflow:auto;scrollbar-width:thin;font-size:13px}
+h3{margin:3px 0 8px;font:18px Georgia,serif}
+.roster{align-self:start;max-height:100%}
+.roster button,.book>button[data-action^="inspect:"]{width:100%;display:flex;align-items:center;gap:6px;margin:3px 0;text-align:left;padding:4px;background:#112137;border-color:#40546c}
+.roster button:first-of-type{border-color:var(--gold);background:#263b54}
+.roster small{color:#c3b28e;display:block;font-size:10px}
+.roster span{min-width:0;flex:1}
+.roster strong{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:600 13px "Segoe UI",sans-serif}
+.hp{display:grid;place-items:center;min-width:24px;min-height:24px;border:1px solid #568c81;background:#153640;border-radius:50%;font:600 12px "Segoe UI",sans-serif;color:#c2f0db}
+.helm,.helm svg{width:30px;height:30px;display:inline-block;vertical-align:middle;flex-shrink:0;pointer-events:none}
+.helm{overflow:hidden;border:1px solid #607c94;border-radius:2px}
+.right,.center{display:flex;flex-direction:column;min-height:0;min-width:0}
+.right{justify-content:space-between;padding:0;background:transparent;border:0;box-shadow:none;gap:9px}
+.right>div{background:var(--navy);border:1px solid var(--brass);border-top:2px solid var(--gold);box-shadow:var(--shadow);padding:9px}
+.directions{display:flex;flex-wrap:wrap;gap:3px;margin-top:5px}
+.directions span{padding:1px 3px;border:1px solid #40546c;color:#c5d5e4;font-size:10px}
+.metric{font-size:11px;color:#c5d5e4;margin-bottom:4px}
+.metric span{display:block;height:4px;margin-top:2px;background:#d7ac7a}
+.metric:nth-last-of-type(2) span{background:#69bde4}
+.metric:nth-last-of-type(1) span{background:#e9c78e}
+.profile{line-height:1.5}
+.profile h3{display:flex;align-items:center;gap:6px}
+.profile .helm,.profile .helm svg{width:48px;height:48px}
+.school{background:#102038;border:1px solid var(--edge);margin-top:5px;padding:3px 5px}
+.steps{display:flex;gap:4px;margin:4px 0 1px;color:#abc0d5;font-size:11px}
+.steps span{text-align:center;flex:1;background:#233951}
+.steps .active{background:#584626;color:#f6dfa5}
+.bar{justify-content:center}
+.bar button,.trade button{background:#172a42ef}
+.field{flex:1;min-height:0;overflow:auto;padding:8px 2px}
+.book{position:relative;padding:14px;border-bottom:2px solid var(--gold);animation:reveal .16s ease-out}
+@keyframes reveal{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+.book button,.pick button{margin:2px}
+.book button[data-action=close]{float:right}
+.book h3{margin:9px 0 6px}
+.book li{border-top:1px solid #40546c;padding:7px}
+.pick{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:4px}
+.rewards{align-items:stretch;margin-top:10px}
+.rewards button{flex:1 1 124px;text-align:left;line-height:1.45}
+footer{align-self:center;width:100%}
+.offers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;align-items:stretch}
+article{--rarity:var(--common);display:flex;align-items:center;flex-direction:column;gap:3px;text-align:center;min-width:0;min-height:157px;padding:6px 5px 7px;background:linear-gradient(#2c405a,#101b2d);border-top:1px solid var(--brass);border-bottom:3px solid var(--rarity)}
+article.rarity-2{--rarity:var(--epic)}
+article.rarity-3{--rarity:var(--legendary)}
+article .rarity{color:var(--rarity);font-size:10px;text-transform:uppercase;letter-spacing:.08em}
+article strong{color:var(--rarity);font:17px/1.05 Georgia,serif}
+article .helm,article .helm svg{width:40px;height:40px;border-color:var(--rarity)}
+article p{margin:2px 0 5px;font-size:11px;color:#dce1e8}
+article.unaffordable{filter:saturate(.6)}
+article.vacant{background:#111f31ae;border:1px dashed #64768b;justify-content:center;color:#afbdd1;box-shadow:none}
+article button{margin-top:auto;width:100%;white-space:nowrap}
+article button,.dock button[data-action=shop-toggle],button[data-action^="craft:"]{background:#e8c68a;color:#131f30;font-weight:650}
+.trade,.dock{justify-content:center;text-align:center;padding:3px 5px;background:#111f32f0}
+.dock{border:1px solid var(--brass);border-top:2px solid var(--gold);box-shadow:var(--shadow)}
+.dock span{font-size:12px;color:#c9b999}
+details{margin:9px 0}
+summary{cursor:pointer}
+@media (min-width:1250px){article{min-height:180px;padding:8px 8px 9px}article .helm,article .helm svg{width:50px;height:50px}article strong{font-size:20px}.roster button{padding:7px 5px}}
+@media (max-width:780px){.arena{gap:7px;padding:7px}.roster .helm,.roster .helm svg{width:23px;height:23px}.hp{min-width:19px;min-height:19px}.crown{padding:6px 8px}.roster strong{font-size:12px}article strong{font-size:14px}article button{font-size:12px;padding:4px 2px}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}

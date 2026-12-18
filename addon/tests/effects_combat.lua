@@ -39,7 +39,9 @@ local combat=setmetatable({},Combat.prototype)
 combat:____constructor()
 local noop=function() end
 local nextId=0
-Entities={FindByName=function() return {GetAbsOrigin=function() return {x=0,y=0} end} end}
+Entities={FindByName=function(_,_,name) return {GetAbsOrigin=function()
+    return {x=name:sub(-1)=='a' and -45 or 85,y=12,z=128}
+end} end}
 UTIL_Remove=noop
 function CreateUnitByName()
     nextId=nextId+1
@@ -55,7 +57,8 @@ function CreateUnitByName()
     function u:IsAlive() return self.hp>0 end
     function u:IsStunned() return true end
     function u:GetMaxMana() return 100 end
-    u.SetMana=noop
+    function u:SetMana(n) self.mana=n end
+    function u:GetMana() return self.mana end
     return u
 end
 local seats={[0]={hero='sven',build={cinder=1,flare=1},progression={bonuses={ember=2,tide=1,storm=3,stone=4}}},
@@ -79,6 +82,10 @@ e:heal(b,'test',100)
 assert(combat:view(1).healing==8)
 now=3;combat:step(now,false,noop)
 assert(#combat:view(1).effects==0 and combat:view(0).damage==38)
+local mix=combat:view(0).damageMix
+assert(mix.physical+mix.magical+mix.pure==38, 'Damage mix must come from the combat ledger')
+local anchor=combat:cameraViews()[1]
+assert(anchor.a==0 and anchor.b==1 and anchor.x==20 and anchor.y==12 and anchor.z==128, 'Camera centers between duel spawns')
 combat:step(now,true,noop)
 assert(combat:view(0)==nil)
 e,a,b=begin(2)

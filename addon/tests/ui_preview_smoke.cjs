@@ -26,4 +26,4 @@ assert.match(source, /error|ошибк/i);
 assert.match(source, /delay|задержк/i);
 preview.mount({ innerHTML: '', querySelectorAll() { return []; } });
 assert.equal(preview.state.phase, 'prepare');
-console.log('PASS: offline Phase 5 preview exposes RU/EN, phases, offers, progression, errors/delay and viewport controls');
+console.log('PASS: offline preview exposes RU/EN, phases, offers, progression, errors/delay and viewport controls');

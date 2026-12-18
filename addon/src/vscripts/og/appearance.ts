@@ -1,9 +1,10 @@
 import { hero } from './catalog';
 
-interface Look { model:string; wearables:string[] }
+interface Look { model:string; wearables:string[]; portrait?:string }
 function stock(dir:string, body:string, ...parts:string[]): Look {
     const path=(file:string)=>`models/heroes/${dir}/${file}.vmdl`;
-    return {model:path(body),wearables:parts.map(path)};
+    const portrait=dir==='tiny_01' ? 'tiny' : dir==='drow' ? 'drow_ranger' : dir;
+    return {model:path(body),wearables:parts.map(path),portrait};
 }
 const base: Record<string,Look> = {
     sven:stock('sven','sven','sven_sword','sven_mask','sven_shoulder','sven_gauntlet','sven_belt'),
@@ -44,7 +45,7 @@ export function applyLook(unit:CDOTA_BaseNPC, appearance:Look):void {
     const parts:CBaseEntity[]=[];
     equipped.set(unit,parts);
     for (const model of appearance.wearables) {
-        const part=SpawnEntityFromTableSynchronous('prop_dynamic', {model,solid:0,DefaultAnim:'idle'});
+        const part=SpawnEntityFromTableSynchronous('prop_dynamic', {model,solid:0});
         if (part !== undefined && !part.IsNull()) {
             parts.push(part);
             part.FollowEntity(unit,true);
